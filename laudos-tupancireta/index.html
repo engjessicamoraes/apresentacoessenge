@@ -190,6 +190,8 @@ input:focus,select:focus,textarea:focus{border-color:var(--teal);box-shadow:0 0 
 .toast.err{background:var(--danger)}
 footer{max-width:1000px;margin:0 auto;padding:16px 20px calc(150px + env(safe-area-inset-bottom));font-size:13px;line-height:1.5;color:var(--muted);border-top:1px solid var(--line)}
 footer button{background:none;border:0;padding:0;color:var(--muted);text-decoration:underline;cursor:pointer;font-size:13px;margin-top:6px}
+.enbox{border:1.5px solid #e0a43a;background:#fff8ea;border-radius:6px;padding:12px 14px;margin-top:16px}
+.enbox .hint2{margin:2px 0 8px}
 </style>
 </head>
 <body>
@@ -318,7 +320,7 @@ footer button{background:none;border:0;padding:0;color:var(--muted);text-decorat
           <input type="text" class="other" id="danosOutro" data-k="danosOutro" placeholder="Outros danos" hidden></div>
       </div>
       <div class="grid">
-        <div class="q"><span class="l">Entrada de energia elétrica (poste e padrão de entrada) <span class="req">*</span></span><div class="checks" data-radio="energia"></div></div>
+        <div class="q enbox"><span class="l">⚡ Entrada de energia elétrica (poste e padrão de entrada) <span class="req">*</span></span><p class="hint2">Informação solicitada pela Prefeitura para a compra de postes e padrões.</p><div class="checks" data-radio="energia"></div></div>
       </div>
       <div class="grid" id="cobQs" hidden>
         <div class="f s4"><label class="l" for="cobTipo">Telhamento</label><select id="cobTipo" data-k="cobTipo"><option value="">Selecione</option><option value="telhas cerâmicas">Telhas cerâmicas</option><option value="telhas de fibrocimento">Telhas de fibrocimento</option><option value="telhas metálicas">Telhas metálicas</option><option value="telhas de concreto">Telhas de concreto</option><option value="telhas asfálticas ou de fibra vegetal">Telhas asfálticas ou de fibra vegetal</option></select></div>
