@@ -192,6 +192,9 @@ footer{max-width:1000px;margin:0 auto;padding:16px 20px calc(150px + env(safe-ar
 footer button{background:none;border:0;padding:0;color:var(--muted);text-decoration:underline;cursor:pointer;font-size:13px;margin-top:6px}
 .enbox{border:1.5px solid #e0a43a;background:#fff8ea;border-radius:6px;padding:12px 14px;margin-top:16px}
 .enbox .hint2{margin:2px 0 8px}
+.pcbox{border:1px solid var(--line);background:#f4f8f8;border-radius:6px;padding:12px 14px;margin-top:14px}
+.pcbox .tt{font-weight:700;margin:0 0 4px}
+.linkbox{word-break:break-all;background:#f4f8f8;border:1px solid var(--line);border-radius:6px;padding:10px;font-size:13.5px;margin:8px 0}
 </style>
 </head>
 <body>
@@ -414,6 +417,8 @@ footer button{background:none;border:0;padding:0;color:var(--muted);text-decorat
         <label class="btn sec2 sm"><input type="file" id="inRestore" accept=".json,application/json" hidden>Restaurar cópia de segurança</label>
         <button class="btn sec2 sm" type="button" id="btnCsv">Planilha resumo (CSV)</button>
       </div>
+      <div class="pcbox" id="pcBox"><p class="tt">💻 Usar também no computador</p><p class="hint2">Gere o seu link pessoal e envie para você mesmo (WhatsApp ou e-mail). Ao abri-lo no computador, aparecem todos os seus laudos, inclusive os próximos, para revisar, assinar pelo gov.br e enviar o PDF assinado de lá. Basta fazer isso uma vez.</p>
+        <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn pri sm" type="button" id="btnPc">Gerar meu link para o computador</button><button class="btn sec2 sm" type="button" id="btnPcSync" hidden>Atualizar laudos agora</button></div><p class="hint2" id="pcState"></p></div>
       <div id="histBody"></div>
     </div>
   </details>
@@ -1368,6 +1373,7 @@ async function generate(kind, force=false){
     if(ok){ await saveCurrent({status:"emitido",arquivo:`${base}.${kind}`,base,emitido:new Date().toISOString()});
       telaConcluido(kind,base);
       if($("#mSharePdf")) $("#mSharePdf").onclick=sharePdf;
+  if($("#mPc")) $("#mPc").onclick=()=>gerarLinkPc();
       enqueueSend(CUR,kind,blob,base);
     }
   }catch(e){
@@ -1383,7 +1389,7 @@ function hasContent(s,ph){ return !!((s.famNome||"").trim()||(s.end||"").trim()|
 function summary(id,s,ph,prev){
   return {id, created:prev?.created||new Date().toISOString(), updated:new Date().toISOString(), status:prev?.status||"rascunho", arquivo:prev?.arquivo||"", emitido:prev?.emitido||"",
     familia:s.famNome||"", endereco:s.end||"", bairro:s.bairro||"", hab:(HAB.find(x=>x[0]===s.hab)||["",""])[1], valor:s.valor||"", fotos:(ph||[]).length,
-    ...Object.fromEntries(["sync","syncEm","base","assinado","assEm","assArquivo","assSync"].filter(k=>prev&&prev[k]!==undefined).map(k=>[k,prev[k]]))};
+    ...Object.fromEntries(["sync","syncEm","base","assinado","assEm","assArquivo","assSync","pcEm"].filter(k=>prev&&prev[k]!==undefined).map(k=>[k,prev[k]]))};
 }
 let saveT=null;
 function persist(){ clearTimeout(saveT); saveT=setTimeout(saveCurrent,350); store(LS_DRAFT,S); }
@@ -1534,6 +1540,7 @@ async function enqueueSend(id,kind,blob,base){
     const b2= other==="pdf" ? await buildPdf() : await buildDocx();
     q[other]=await blobToB64(b2); q[other==="pdf"?"nomePdf":"nomeDocx"]=`${base}.${other}`;
   }catch(e){ console.warn("outro formato não gerado",e); }
+  if(volTok()){ q.tok=volTok(); q.dados=pcDados(id,S,PHOTOS); q.resumo=pcResumo(INDEX.find(x=>x.id===id)); }
   await IDB.set("fila:"+id,q);
   setSync(id,"pendente");
   trySend();
@@ -1554,7 +1561,7 @@ async function trySend(){
       try{
         ENVIANDO=it.id; atualizaSituacao();
         const j=await post(q);
-        if(j.ok){ await IDB.del("fila:"+it.id); await setSync(it.id,"enviado",{syncEm:new Date().toISOString()}); toast(`Laudo de ${it.familia||"sem identificação"} enviado à coordenação.`); }
+        if(j.ok){ await IDB.del("fila:"+it.id); await setSync(it.id,"enviado",Object.assign({syncEm:new Date().toISOString()},q.dados?{pcEm:new Date(Date.now()+1000).toISOString()}:{})); toast(`Laudo de ${it.familia||"sem identificação"} enviado à coordenação.`); }
         else throw new Error(j.erro||"erro");
       }catch(e){ return; }
     }
@@ -1569,6 +1576,91 @@ async function trySend(){
       }catch(e){ return; }
     }
   } finally { SENDING=false; ENVIANDO=null; atualizaSituacao(); }
+}
+
+
+/* ====================== Link pessoal para usar no computador ====================== */
+const LS_VOL="senge_laudo_uh_link_pc";
+function volTok(){ return load(LS_VOL,null); }
+function novoTok(){ const a=new Uint8Array(16); crypto.getRandomValues(a); return Array.from(a,b=>b.toString(36).padStart(2,"0")).join("").slice(0,26); }
+function pcLink(){ return `${location.origin}${location.pathname.replace(/[^/]*$/,"")}?meus=${volTok()}`; }
+function pcDados(id,s,ph){ const it=INDEX.find(x=>x.id===id); return JSON.stringify({app:"laudos-uh-senge",id,S:s,PHOTOS:ph,meta:it||null}); }
+function pcResumo(it){ return it?JSON.stringify({familia:it.familia||"",endereco:it.endereco||"",updated:it.updated,status:it.status,base:it.base||"",emitido:it.emitido||""}):"{}"; }
+const pcPost=body=>fetch(ENVIO.url,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({chave:ENVIO.chave,...body})}).then(r=>r.json());
+async function pcEnviarTodos(prog){
+  let n=0, f=0;
+  const L=INDEX.filter(x=>!x.pcEm || x.pcEm<x.updated);
+  for(const it of L){
+    const r=await IDB.get("laudo:"+it.id); if(!r || !hasContent(r.S,r.PHOTOS)) continue;
+    prog&&prog(`Enviando ${n+f+1} de ${L.length}…`);
+    try{ const j=await pcPost({acao:"guardar",id:it.id,tok:volTok(),dados:pcDados(it.id,r.S,r.PHOTOS),resumo:pcResumo(it)}); if(!j.ok) throw 0; it.pcEm=new Date().toISOString(); n++; }catch(e){ f++; }
+  }
+  await IDB.set("index",INDEX);
+  return {n,f};
+}
+function telaLink(){
+  const url=pcLink(), msg=`Meu link dos laudos de Tupanciretã (SENGE Solidário). Abrir no computador: ${url}`;
+  modal(`<h3>💻 Seu link para o computador</h3><p>Envie para você mesmo e abra no computador. Aparecem todos os seus laudos, inclusive os próximos, para assinar e enviar de lá.</p>
+    <div class="linkbox">${esc(url)}</div>
+    <div class="acts col"><a class="btn pri big" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(msg)}">Enviar para mim pelo WhatsApp</a>
+    <a class="btn sec2 big" href="mailto:?subject=${encodeURIComponent("Link dos meus laudos – Tupanciretã")}&body=${encodeURIComponent(msg)}">Enviar para mim por e-mail</a>
+    <button class="btn link" id="mCopy">Copiar link</button></div>
+    <p class="hint2"><b>Este link é pessoal:</b> dá acesso aos seus laudos, com dados das famílias. Não o compartilhe em grupos.</p>`);
+  $("#mCopy").onclick=async()=>{ try{ await navigator.clipboard.writeText(url); toast("Link copiado."); }catch(e){ toast("Selecione e copie o link acima.",true); } };
+}
+async function gerarLinkPc(){
+  if(!ENVIO_ON){ toast("Recurso indisponível nesta versão do site.",true); return; }
+  if(!navigator.onLine){ toast("É preciso internet para gerar o link. Tente quando houver sinal.",true); return; }
+  await saveCurrent();
+  if(!volTok()) store(LS_VOL,novoTok());
+  const st=$("#pcState"); const prog=t=>{ st.textContent=t; };
+  $("#btnPc").disabled=true; prog("Preparando os seus laudos…");
+  try{ const {n,f}=await pcEnviarTodos(prog); prog(f?`${f} laudo(s) não foram enviados por falta de sinal. Toque de novo depois.`:""); }
+  finally{ $("#btnPc").disabled=false; pcUI(); }
+  telaLink();
+}
+async function puxarDoServidor(silencioso){
+  const tok=volTok(); if(!tok || !ENVIO_ON || !navigator.onLine) return 0;
+  const st=$("#pcState"); st.textContent="Buscando os seus laudos…";
+  let n=0;
+  try{
+    const j=await fetch(`${ENVIO.url}?acao=meus&k=${tok}`).then(r=>r.json());
+    if(!j.ok) throw new Error(j.erro||"erro");
+    for(const x of j.itens){
+      const loc=INDEX.find(i=>i.id===x.id);
+      const ass=x.assinado?{assinado:true,assSync:"enviado",assEm:x.assinadoEm||""}:{};
+      if(loc && loc.updated>=x.updated){ if(x.assinado && !loc.assinado){ Object.assign(loc,ass); n++; } continue; }
+      st.textContent=`Trazendo laudo ${n+1}…`;
+      const d=await fetch(`${ENVIO.url}?acao=abrir&k=${tok}&id=${encodeURIComponent(x.id)}`).then(r=>r.json());
+      if(!d || d.ok===false || !d.S) continue;
+      await IDB.set("laudo:"+x.id,{id:x.id,S:d.S,PHOTOS:d.PHOTOS||[]});
+      const meta=Object.assign({},d.meta||{},{id:x.id,updated:x.updated,pcEm:x.updated,sync:"enviado"},ass);
+      if(loc) Object.assign(loc,meta); else INDEX.push(meta);
+      n++;
+    }
+    INDEX.sort((a,b)=>(b.updated||"").localeCompare(a.updated||"")); await IDB.set("index",INDEX);
+    st.textContent=`Atualizado às ${new Date().toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})}.`;
+  }catch(e){ st.textContent="Não foi possível buscar os laudos agora. Verifique a internet e toque em “Atualizar laudos agora”."; if(!silencioso) toast("Não foi possível buscar os laudos.",true); }
+  renderList();
+  return n;
+}
+function pcUI(){
+  const on=!!volTok();
+  $("#btnPc").textContent=on?"Ver meu link para o computador":"Gerar meu link para o computador";
+  $("#btnPcSync").hidden=!on;
+}
+async function abrirPeloLink(tok){
+  store(LS_VOL,tok); pcUI();
+  history.replaceState(null,"",location.pathname);
+  $("#secHist").open=true;
+  modal(`<h3>Buscando os seus laudos…</h3><p>Aguarde alguns segundos.</p>`);
+  const n=await puxarDoServidor(true);
+  const pend=pendentesAss().length;
+  modal(`<h3>💻 Laudos neste computador</h3><p>${n?`${n} ${n>1?"laudos foram trazidos":"laudo foi trazido"} do seu celular.`:"Os seus laudos já estão atualizados neste computador."}</p>
+    ${pend?`<p><b>${pend} ${pend>1?"laudos aguardam":"laudo aguarda"} assinatura.</b> Em “Meus laudos”, abra o laudo, baixe o PDF, assine no gov.br e use “Enviar assinado”.</p>`:""}
+    <p class="hint2">Guarde este link nos favoritos: sempre que abri-lo, os laudos novos do celular aparecem aqui.</p>
+    <div class="acts"><button class="btn pri" data-close>Ver meus laudos</button></div>`);
+  $$("[data-close]",$("#modalBox")).forEach(b=>b.addEventListener("click",()=>$("#secHist").scrollIntoView({behavior:"smooth"})));
 }
 
 /* ====================== Situação do laudo e conclusão ====================== */
@@ -1603,9 +1695,11 @@ function telaConcluido(kind,base){
     ${it&&!it.assinado?blocoAssinar(CUR):""}
     <div class="acts col"><button class="btn sec2 big" id="mNovo">Iniciar laudo da próxima casa</button>
     <button class="btn link" data-close>Continuar editando este laudo</button>
+    ${ENVIO_ON?'<button class="btn link" id="mPc">Assinar depois no computador</button>':""}
     ${kind==="pdf"&&canShareFile(new File([LAST_PDF.blob],"x.pdf",{type:"application/pdf"}))?'<button class="btn link" id="mSharePdf">Salvar ou compartilhar o PDF</button>':""}</div></div>`);
   $("#mNovo").onclick=async()=>{ closeModal(); await newLaudo(true); window.scrollTo({top:0,behavior:"smooth"}); toast("Novo laudo iniciado. Os dados do evento e do responsável foram mantidos."); };
   if($("#mSharePdf")) $("#mSharePdf").onclick=sharePdf;
+  if($("#mPc")) $("#mPc").onclick=()=>gerarLinkPc();
 }
 function atualizaSituacao(){
   try{ updateStatus(); }catch(e){}
@@ -1710,6 +1804,10 @@ function toast(msg,err){ const t=$("#toast"); t.textContent=msg; t.classList.tog
   if("serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){ navigator.serviceWorker.register("sw.js").catch(()=>{}); }
   { const it=INDEX.find(x=>x.id===CUR); if(it && it.assinado && it.assSync!=="pendente") await newLaudo(true); }
   atualizaSituacao();
+  $("#pcBox").hidden=!ENVIO_ON; pcUI();
+  $("#btnPc").onclick=()=>volTok()&&!INDEX.some(x=>!x.pcEm||x.pcEm<x.updated)?telaLink():gerarLinkPc();
+  $("#btnPcSync").onclick=async()=>{ await pcEnviarTodos(t=>$("#pcState").textContent=t); await puxarDoServidor(); };
+  { const tk=new URLSearchParams(location.search).get("meus"); if(tk && /^[a-z0-9]{20,40}$/.test(tk) && ENVIO_ON) abrirPeloLink(tk); else if(volTok() && navigator.onLine && matchMedia("(min-width:900px)").matches) puxarDoServidor(true); }
   if(S.rtNome && S.rtReg){ $("#secA").open=false; $("#secB").open=false; $("#secJ").open=false; }
   document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="hidden") saveCurrent(); });
   window.addEventListener("pagehide",()=>{ store(LS_DRAFT,S); saveCurrent(); });
