@@ -1518,9 +1518,10 @@ async function newLaudo(silent){
 const ENVIO_ON = !!(ENVIO.url && /^(https:\/\/|http:\/\/localhost)/.test(ENVIO.url));
 let SENDING=false;
 function blobToB64(blob){ return new Promise((res,rej)=>{ const r=new FileReader(); r.onload=()=>res(String(r.result).split(",")[1]); r.onerror=rej; r.readAsDataURL(blob); }); }
+const ENERGIA_PLAN={intacta:"Sem danos",recuperavel:"Passível de recuperação",perda:"Perda total – substituir poste/padrão",naoaplica:"Não se aplica"};
 function metaFor(s,ph){
   return {familia:s.famNome,cpf:s.cpf,endereco:s.end,bairro:s.bairro,coord:s.coord,mapa:mapsUrl(s.coord),tipo:(TIPOS.find(t=>t[0]===s.tipo)||["",""])[1],moradores:s.moradores,
-    danos:(s.danos||[]).map(k=>(DANOS.find(d=>d[0]===k)||["",k])[1]).join("; "),hab:(HAB.find(x=>x[0]===s.hab)||["",""])[1],valor:s.valor,rt:s.rtNome,registro:s.rtReg,tel:s.rtTel,fotos:(ph||[]).length};
+    danos:(s.danos||[]).map(k=>(DANOS.find(d=>d[0]===k)||["",k])[1]).join("; "),hab:(HAB.find(x=>x[0]===s.hab)||["",""])[1],valor:s.valor,rt:s.rtNome,registro:s.rtReg,tel:s.rtTel,energia:ENERGIA_PLAN[s.energia]||"",fotos:(ph||[]).length};
 }
 async function enqueueSend(id,kind,blob,base){
   if(!ENVIO_ON) return;
