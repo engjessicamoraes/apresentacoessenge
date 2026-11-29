@@ -1730,6 +1730,24 @@ async function abrirPeloLink(tok){
   $$("[data-close]",$("#modalBox")).forEach(b=>b.addEventListener("click",()=>$("#secHist").scrollIntoView({behavior:"smooth"})));
 }
 
+
+/* Consulta à coordenação: laudos cujo PDF assinado já está no Drive (enviado por qualquer meio) */
+let ASS_T=0;
+async function syncAssinados(){
+  if(!ENVIO_ON || !navigator.onLine || Date.now()-ASS_T<120000) return;
+  const L=INDEX.filter(x=>x.status==="emitido" && !(x.assinado && x.assSync==="enviado"));
+  if(!L.length) return;
+  ASS_T=Date.now();
+  try{
+    const j=await fetch(`${ENVIO.url}?acao=status&ids=${L.map(x=>x.id).join(",")}`).then(r=>r.json());
+    if(!j.ok) return;
+    let n=0;
+    for(const it of L){ const em=j.assinados&&j.assinados[it.id]; if(em){ it.assinado=true; it.assSync="enviado"; if(!it.assEm) it.assEm=/^\d{4}-/.test(em)?em:new Date().toISOString(); n++; } }
+    if(n){ await IDB.set("index",INDEX); renderList(); atualizaSituacao(); toast(`${n} ${n>1?"laudos assinados confirmados":"laudo assinado confirmado"} pela coordenação.`); }
+  }catch(e){}
+}
+
+
 /* ====================== Situação do laudo e conclusão ====================== */
 let ENVIANDO=null;
 const hhmm=iso=>iso?new Date(iso).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"}):"";
@@ -1864,8 +1882,8 @@ function toast(msg,err){ const t=$("#toast"); t.textContent=msg; t.classList.tog
   toUI(); renderPhotos(); bind(); refreshAuto(); syncVisibility(); updateStatus(); initDownloads();
   await saveCurrent(); renderList();
   try{ if(navigator.storage && navigator.storage.persist) navigator.storage.persist(); }catch(e){}
-  const net=()=>{ $("#netBar").hidden=navigator.onLine; if(navigator.onLine){ if(PENDING_ADDR){ const [a,b,q]=PENDING_ADDR; fillAddress(a,b,q); } trySend(); } };
-  setInterval(trySend,60000);
+  const net=()=>{ $("#netBar").hidden=navigator.onLine; if(navigator.onLine){ if(PENDING_ADDR){ const [a,b,q]=PENDING_ADDR; fillAddress(a,b,q); } trySend(); setTimeout(syncAssinados,4000); } };
+  setInterval(trySend,60000); setInterval(syncAssinados,300000);
   window.addEventListener("online",net); window.addEventListener("offline",net); net();
   afterLoad(); $("#geoStatus").hidden=true;
   if("serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){ navigator.serviceWorker.register("sw.js").catch(()=>{}); }
