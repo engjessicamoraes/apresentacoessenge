@@ -1919,10 +1919,11 @@ async function lcall(body,okMsg){
     }
     { const ig=(r.equipes||[]).find(e=>leqIgual(e,leq())); if(ig && ig!==leq()) store(LS_LEQ,ig); }
     LDATA={lotes:r.lotes,equipes:r.equipes,horas:r.horas,max:r.max,em:Date.now(),eq:leq()};
-    if(r.lote){ LDATA.vistos=Object.assign((load(LS_LCACHE,{})||{}).vistos||{},{[r.lote.l]:r.lote}); LVIEW=r.lote.l; }
+    if(r.lote){ r.lote.em=Date.now(); LDATA.vistos=Object.assign((load(LS_LCACHE,{})||{}).vistos||{},{[r.lote.l]:r.lote}); LVIEW=r.lote.l; }
     else LDATA.vistos=(load(LS_LCACHE,{})||{}).vistos||{};
-    store(LS_LCACHE,LDATA);
+    lpodar(); store(LS_LCACHE,LDATA);
     if(okMsg) toast(okMsg);
+    lpreparar();
     return true;
   }catch(e){ toast("Falha de conexão com a coordenação. Tente novamente.",true); return false; }
   finally{ LBUSY=false; lpaint(); lresumoTopo(); }
@@ -1958,6 +1959,33 @@ function abrirLotes(){ $("#lpane").classList.add("on"); document.body.style.over
 function fecharLotes(){ $("#lpane").classList.remove("on"); document.body.style.overflow=""; }
 function ldt(ms){ const d=new Date(ms); return d.toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"})+" às "+d.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"}); }
 function lmeus(){ return (LDATA&&LDATA.lotes||[]).filter(x=>x.meu>0||leqIgual(x.eq,leq())); }
+/* Laudo já gerado (PDF) neste aparelho para o endereço do lote, mesmo que ainda não tenha chegado à coordenação. */
+function lfeitoLocal(c,m){ const id=(m||load(LS_LMEUS,{}))[c]; const z=id&&INDEX.find(y=>y.id===id); return z&&z.status==="emitido"?z:null; }
+function llocais(l){ const v=LDATA&&LDATA.vistos&&LDATA.vistos[l]; if(!v) return 0; const m=load(LS_LMEUS,{}); return v.itens.filter(i=>i.s==="atribuído"&&leqIgual(i.q,leq())&&lfeitoLocal(i.c,m)).length; }
+/* Com sinal, guarda no aparelho os endereços de todos os lotes da equipe e dos lotes livres mais próximos, para uso sem internet. */
+let LPRE=false, LPRE_T=null;
+function lpreparar(){ clearTimeout(LPRE_T); LPRE_T=setTimeout(lprefetch,1500); }
+async function lprefetch(){
+  if(LPRE || !navigator.onLine || !LDATA || !leq() || !ENVIO_ON) return;
+  const quer=lmeus().map(x=>x.l), rf=lrefEquipe();
+  if(rf) lproximos(rf[0],2).forEach(([x])=>quer.push(x.l));
+  const vis=LDATA.vistos||{}, agora=Date.now();
+  const falta=[...new Set(quer)].filter(l=>!vis[l] || agora-(vis[l].em||0)>10*60000);
+  if(!falta.length) return;
+  LPRE=true;
+  try{
+    for(const l of falta){
+      if(!navigator.onLine) break;
+      try{ const r=await lpost({lote:l}); if(r&&r.ok&&r.lote){ r.lote.em=Date.now(); LDATA.vistos=Object.assign({},LDATA.vistos||{},{[l]:r.lote}); lpodar(); store(LS_LCACHE,LDATA); } }catch(e){}
+    }
+  } finally { LPRE=false; if(!LBUSY) lpaint(); }
+}
+/* Mantém no aparelho só os lotes úteis: os da equipe, o aberto e os mais recentes. */
+function lpodar(){
+  const v=LDATA.vistos||{}, ks=Object.keys(v); if(ks.length<=12) return;
+  const fica=new Set(lmeus().map(x=>x.l)); if(LVIEW) fica.add(LVIEW);
+  ks.filter(k=>!fica.has(k)).sort((a,b)=>(v[a].em||0)-(v[b].em||0)).slice(0,ks.length-12).forEach(k=>delete v[k]);
+}
 function lresumoTopo(){
   const box=$("#lotesBox"); if(!box) return; box.hidden=!ENVIO_ON;
   const m=lmeus(), el=$("#lotesResumo");
@@ -1983,10 +2011,10 @@ function lpaint(busy){
   if(LVIEW && LDATA.vistos && LDATA.vistos[LVIEW]){ B.innerHTML=h+lviewHtml(LDATA.vistos[LVIEW]); lbindEq(); lbindView(); return; }
   const meus=lmeus();
   h+=`<h3>Lotes da sua equipe</h3>`;
-  h+= meus.length? meus.map(x=>{ const pct=Math.round(100*x.fe/x.n);
-      const fim=x.fe>=x.n || !(x.meu>0);
+  h+= meus.length? meus.map(x=>{ const loc=llocais(x.l), fe=Math.min(x.n,x.fe+loc), pct=Math.round(100*fe/x.n);
+      const fim=fe>=x.n || !(x.meu-loc>0);
       const prox=fim&&x.c?lproximos(x.c,1)[0]:null;
-      return `<div class="lcard"><div class="t"><b>${esc(x.l)}</b><span class="chip ${fim?"ok":"at"}">${fim?"Concluído":`${x.fe} de ${x.n} concluídos`}</span></div><div class="s">${esc(x.b)}</div><div class="s">${esc(x.ru)}</div><div class="lbar"><i style="width:${pct}%"></i></div>${x.lib&&!fim?`<div class="s">Se a equipe ficar ${LDATA.horas} h sem enviar laudos neste lote, os endereços pendentes são liberados em ${ldt(x.lib)}.</div>`:""}
+      return `<div class="lcard"><div class="t"><b>${esc(x.l)}</b><span class="chip ${fim?"ok":"at"}">${fim?"Concluído":`${fe} de ${x.n} concluídos`}</span></div><div class="s">${esc(x.b)}</div><div class="s">${esc(x.ru)}</div><div class="lbar"><i style="width:${pct}%"></i></div>${loc?`<div class="s">${loc} ${loc>1?"laudos feitos":"laudo feito"} neste aparelho ${loc>1?"ainda não constam":"ainda não consta"} na coordenação; ${navigator.onLine?"a lista se atualiza em instantes.":"o envio será feito quando houver sinal."}</div>`:""}${off&&!(LDATA.vistos&&LDATA.vistos[x.l])?`<div class="s">Os endereços deste lote não foram guardados no aparelho; abra-o quando houver sinal.</div>`:""}${x.lib&&!fim?`<div class="s">Se a equipe ficar ${LDATA.horas} h sem enviar laudos neste lote, os endereços pendentes são liberados em ${ldt(x.lib)}.</div>`:""}
       ${prox?`<div class="pista">Lote livre mais perto deste: <b>${esc(prox[0].l)}</b>, a ${lfmt(prox[1])} (${esc(prox[0].b)}).<div class="acts"><button class="btn pri" data-pegar="${esc(prox[0].l)}"${off?" disabled":""}>Pegar o ${esc(prox[0].l)}</button></div></div>`:""}
       <div class="acts"><button class="btn ${fim?"sec2":"pri"}" data-ver="${esc(x.l)}">${fim?"Ver endereços":"Abrir endereços"}</button>${fim?"":`<button class="btn sec2" data-dev="${esc(x.l)}">Devolver lote</button>`}</div></div>`; }).join("")
     : `<p class="hint2">A sua equipe ainda não tem lote. Escolha um abaixo.</p>`;
@@ -1995,20 +2023,20 @@ function lpaint(busy){
   if(!LREG){ LREG=(meus[0]&&meus[0].r)||regs.find(r=>LDATA.lotes.some(x=>x.r===r&&livres(x)))||regs[0]; }
   const rf=lrefEquipe();
   if(rf){ const pr=lproximos(rf[0],3); if(pr.length) h+=`<h3>Lotes livres mais perto ${esc(rf[1])}</h3>`+pr.map(([x,d])=>`<div class="lcard"><div class="t"><b>${esc(x.l)}</b><span class="chip">a ${lfmt(d)}</span></div><div class="s">${esc(x.b)}</div><div class="s">${esc(x.ru)}</div><div class="s">${x.li} ${x.li>1?"endereços livres":"endereço livre"}${x.pr?` · ${x.pr} prioritário${x.pr>1?"s":""}`:""}</div>
-      <div class="acts"><button class="btn pri" data-pegar="${esc(x.l)}"${off?" disabled":""}>Pegar este lote</button><button class="btn sec2" data-ver="${esc(x.l)}"${off?" disabled":""}>Ver endereços</button></div></div>`).join(""); }
+      <div class="acts"><button class="btn pri" data-pegar="${esc(x.l)}"${off?" disabled":""}>Pegar este lote</button><button class="btn sec2" data-ver="${esc(x.l)}"${off&&!(LDATA.vistos&&LDATA.vistos[x.l])?" disabled":""}>Ver endereços</button></div></div>`).join(""); }
   else if(navigator.geolocation) h+=`<p class="hint2">Para ver os lotes livres mais perto de você, permita o acesso à localização do aparelho.</p>`;
   h+=`<h3>Pegar um lote${rf?" em outra região":""}</h3><p class="hint2">Cada equipe pode ter até ${LDATA.max} lotes abertos ao mesmo tempo. Ao pegar, os endereços livres do lote ficam reservados para a sua equipe.</p>
     <div class="lrow"><select id="lpReg">${regs.map(r=>{ const n=LDATA.lotes.filter(x=>x.r===r&&livres(x)).length; return `<option value="${esc(r)}"${r===LREG?" selected":""}>${esc(r)} (${n} ${n===1?"lote livre":"lotes livres"})</option>`; }).join("")}</select></div>`;
   const lst=LDATA.lotes.filter(x=>x.r===LREG && livres(x) && !(x.meu>0));
   h+= lst.length? lst.map(x=>`<div class="lcard"><div class="t"><b>${esc(x.l)}</b><span>${x.pr?`<span class="chip pr">${x.pr} prioritário${x.pr>1?"s":""}</span> `:""}<span class="chip">${x.li} ${x.li>1?"endereços livres":"endereço livre"}</span></span></div><div class="s">${esc(x.b)}</div><div class="s">${esc(x.ru)}</div>${x.at?`<div class="s">${x.at} ${x.at>1?"endereços já estão":"endereço já está"} com ${x.eq?esc(x.eq):"outra equipe"}; você pega só os livres.</div>`:""}
-      <div class="acts"><button class="btn pri" data-pegar="${esc(x.l)}"${off?" disabled":""}>Pegar este lote</button><button class="btn sec2" data-ver="${esc(x.l)}"${off?" disabled":""}>Ver endereços</button></div></div>`).join("")
+      <div class="acts"><button class="btn pri" data-pegar="${esc(x.l)}"${off?" disabled":""}>Pegar este lote</button><button class="btn sec2" data-ver="${esc(x.l)}"${off&&!(LDATA.vistos&&LDATA.vistos[x.l])?" disabled":""}>Ver endereços</button></div></div>`).join("")
     : `<p class="hint2">Não há lotes livres nesta região.</p>`;
   const tot=LDATA.lotes.reduce((a,x)=>(a[0]+=x.n,a[1]+=x.fe,a),[0,0]);
   h+=`<p class="hint2" style="margin-top:18px">Situação geral: ${tot[1]} de ${tot[0]} endereços concluídos · atualizado em ${ldt(LDATA.em)}.</p>`;
   B.innerHTML=h; lbindEq();
   $("#lpReg").onchange=e=>{ LREG=e.target.value; lpaint(); };
   $$("[data-pegar]",B).forEach(b=>b.onclick=()=>lpegar(b.dataset.pegar));
-  $$("[data-ver]",B).forEach(b=>b.onclick=async()=>{ LVIEW=b.dataset.ver; if(LDATA.vistos&&LDATA.vistos[LVIEW]) lpaint(); await lcall({lote:LVIEW}); $("#lpane").scrollTop=0; });
+  $$("[data-ver]",B).forEach(b=>b.onclick=async()=>{ LVIEW=b.dataset.ver; if(LDATA.vistos&&LDATA.vistos[LVIEW]) lpaint(); $("#lpane").scrollTop=0; if(navigator.onLine){ await lcall({lote:LVIEW}); $("#lpane").scrollTop=0; } else if(!(LDATA.vistos&&LDATA.vistos[LVIEW])){ LVIEW=null; toast("Sem internet, e este lote não foi guardado no aparelho.",true); } });
   $$("[data-dev]",B).forEach(b=>b.onclick=()=>ldevolver(b.dataset.dev));
 }
 function lbindEq(){
@@ -2033,28 +2061,35 @@ function lviewHtml(v){
   const x=(LDATA.lotes||[]).find(y=>y.l===v.l)||{};
   let h=`<div class="lrow" style="margin:14px 0 4px"><button class="btn sec2" id="lpVoltar">← Voltar aos lotes</button></div><h3>Lote ${esc(v.l)}</h3><p class="hint2">${esc(x.b||"")}${x.ru?" · "+esc(x.ru):""}</p>`;
   if(!minha && v.itens.some(i=>i.s==="livre")) h+=`<div class="lrow"><button class="btn pri" data-pegar="${esc(v.l)}">Pegar este lote</button></div>`;
-  const aberto=i=>i.s==="atribuído"&&leqIgual(i.q,leq()) || (!minha && i.s==="livre");
+  const aberto=i=>i.s==="atribuído"&&leqIgual(i.q,leq())&&!lfeitoLocal(i.c,meusLaudos) || (!minha && i.s==="livre");
   const rota=lrota(v.itens.filter(aberto)), fech=v.itens.filter(i=>!aberto(i));
   const it=rota.concat(fech); LROTA=rota;
   if(v.itens.some(i=>i.la!=null)) h+=`<div id="lpMap" style="height:260px;border:1px solid var(--line);border-radius:6px;margin:8px 0 4px"></div><p class="hint2">${rota.length?`Os endereços pendentes estão numerados na ordem do caminho, sempre para o vizinho mais próximo${LPOS?", a partir de onde você está":""}. Os já concluídos aparecem em cinza.`:"Todos os endereços deste lote já foram concluídos."}</p>`;
   h+=it.map(i=>{
     const nr=rota.indexOf(i);
-    const meu=leqIgual(i.q,leq()), st=SIT[i.s]||[i.s,""];
+    const meu=leqIgual(i.q,leq()), fl=meu&&i.s==="atribuído"?lfeitoLocal(i.c,meusLaudos):null;
+    const st=fl?["Feito neste aparelho","ok"]:SIT[i.s]||[i.s,""];
     const nav=i.la!=null?`https://www.google.com/maps/dir/?api=1&destination=${i.la},${i.lo}`:`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(i.e+", Tupanciretã - RS")}`;
     const loc=meusLaudos[i.c];
     let a=`<a class="btn sec2" href="${nav}" target="_blank" rel="noopener">Como chegar</a>`;
-    if(meu && i.s==="atribuído"){
+    if(fl) a+=`<button class="btn sec2" data-abrir="${esc(fl.id)}">Abrir o laudo</button>`;
+    else if(meu && i.s==="atribuído"){
       a+= loc&&INDEX.some(z=>z.id===loc)?`<button class="btn pri" data-abrir="${esc(loc)}">Abrir o laudo iniciado</button>`:`<button class="btn pri" data-laudo="${esc(i.c)}">Fazer laudo</button>`;
       a+=`<button class="btn sec2" data-nao="${esc(i.c)}">Não foi possível vistoriar</button>`;
     } else if(meu && (i.s==="não vistoriado"||i.s==="já vistoriado")) a+=`<button class="btn sec2" data-reabrir="${esc(i.c)}">Reabrir</button>`;
     let pista="";
-    if(i.pl && meu && i.s==="atribuído" && !(nao[i.c]===i.pl.id))
+    if(i.pl && meu && i.s==="atribuído" && !fl && !(nao[i.c]===i.pl.id))
       pista=`<div class="pista">⚠️ Pode já ter laudo: a ${i.pl.d} m deste ponto foi enviado um laudo de <b>${esc(i.pl.e||"endereço não informado")}</b>${i.pl.h?` (${esc(i.pl.h)}`:" ("}${i.pl.dt?`, ${esc(i.pl.dt)}`:""}). Confira no local se é o mesmo imóvel.
         <div class="acts"><button class="btn sec2" data-ja="${esc(i.c)}" data-id="${esc(i.pl.id)}">É este imóvel: já tem laudo</button><button class="btn sec2" data-naoe="${esc(i.c)}" data-id="${esc(i.pl.id)}">Não é este imóvel</button></div></div>`;
     const quem=i.q&&!meu&&i.s==="atribuído"?` · com a ${esc(i.q)}`:"";
     return `<div class="lend ${st[1]==="ok"?"fe":st[1]==="no"?"no":""}"><div class="t" style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><span class="e">${nr>=0?`<span class="lnum">${nr+1}</span>`:""}${esc(i.e||"(sem endereço)")}</span><span>${i.p?`<span class="chip pr">${esc(i.p.toLowerCase())}</span> `:""}<span class="chip ${st[1]}">${st[0]}</span></span></div>
-      <div class="s">${esc(i.b)} · código ${esc(i.c)}${quem}${i.o&&i.s!=="atribuído"?" · "+esc(i.o):""}${loc&&i.s==="atribuído"?" · laudo iniciado neste aparelho":""}${nr>=0&&i.la==null?" · sem coordenada: localize pelo nome da rua":""}</div>${pista}<div class="acts">${a}</div></div>`;
+      <div class="s">${esc(i.b)} · código ${esc(i.c)}${quem}${i.o&&i.s!=="atribuído"?" · "+esc(i.o):""}${fl?(fl.sync==="enviado"?" · laudo enviado à coordenação":" · laudo aguardando envio à coordenação"):loc&&i.s==="atribuído"?" · laudo iniciado neste aparelho":""}${nr>=0&&i.la==null?" · sem coordenada: localize pelo nome da rua":""}</div>${pista}<div class="acts">${a}</div></div>`;
   }).join("");
+  if(minha && !rota.length){ const outro=lmeus().find(y=>y.l!==v.l && (y.meu-llocais(y.l))>0);
+    if(outro) h+=`<div class="pista" style="margin-top:14px"><b>Lote concluído.</b> A sua equipe ainda tem endereços pendentes no lote <b>${esc(outro.l)}</b> (${esc(outro.b)}).<div class="acts"><button class="btn pri" data-ver2="${esc(outro.l)}">Abrir o ${esc(outro.l)}</button></div></div>`; }
+  if(minha && !rota.length && x.c){ const pr=lproximos(x.c,1)[0];
+    if(pr){ const off=!navigator.onLine, tem=LDATA.vistos&&LDATA.vistos[pr[0].l];
+      h+=`<div class="pista" style="margin-top:14px">${h.includes("Lote concluído.")?"O lote livre":"<b>Lote concluído.</b> O lote livre"} mais perto é o <b>${esc(pr[0].l)}</b>, a ${lfmt(pr[1])} (${esc(pr[0].b)}).${off?" Para pegá-lo é preciso sinal.":""}<div class="acts"><button class="btn pri" data-pegar="${esc(pr[0].l)}"${off?" disabled":""}>Pegar o ${esc(pr[0].l)}</button>${tem||!off?`<button class="btn sec2" data-ver2="${esc(pr[0].l)}">Ver endereços</button>`:""}</div></div>`; } }
   return h;
 }
 let LROTA=[];
@@ -2080,6 +2115,7 @@ function lbindView(){
   $("#lpVoltar").onclick=()=>{ LVIEW=null; lpaint(); $("#lpane").scrollTop=0; };
   $$("[data-pegar]",B).forEach(b=>b.onclick=()=>lpegar(b.dataset.pegar));
   $$("[data-laudo]",B).forEach(b=>b.onclick=()=>lfazer(b.dataset.laudo));
+  $$("[data-ver2]",B).forEach(b=>b.onclick=async()=>{ LVIEW=b.dataset.ver2; if(LDATA.vistos&&LDATA.vistos[LVIEW]) lpaint(); $("#lpane").scrollTop=0; if(navigator.onLine) await lcall({lote:LVIEW}); });
   $$("[data-abrir]",B).forEach(b=>b.onclick=()=>{ fecharLotes(); openLaudo(b.dataset.abrir); });
   $$("[data-naoe]",B).forEach(b=>b.onclick=()=>{ const n=load(LS_LNAO,{}); n[b.dataset.naoe]=b.dataset.id; store(LS_LNAO,n); lpaint(); });
   $$("[data-ja]",B).forEach(b=>b.onclick=()=>lcall({acao:"end_marcar",lote:LVIEW,codigo:b.dataset.ja,sit:"já vistoriado",laudo:b.dataset.id},"Endereço marcado como já vistoriado."));
@@ -2116,8 +2152,9 @@ function initLotes(){
   $("#btnLotes").onclick=abrirLotes; $("#btnLotes2").onclick=abrirLotes;
   $("#lpFechar").onclick=fecharLotes;
   $("#lpAtu").onclick=()=>{ if(!leq()){ lpaint(); return; } lcall(LVIEW?{lote:LVIEW}:{} ,"Lotes atualizados."); };
-  window.addEventListener("online",()=>lpaint()); window.addEventListener("offline",()=>lpaint());
+  window.addEventListener("online",()=>{ lpaint(); lpreparar(); }); window.addEventListener("offline",()=>lpaint());
   lresumoTopo(); renderLoteTag();
+  if(leq() && LDATA) setTimeout(lpreparar,6000);
   if(new URLSearchParams(location.search).has("lotes")) abrirLotes();
 }
 
