@@ -1057,6 +1057,8 @@ async function compoeMapa(lat,lng,z,W,H){
   const base=cv.toDataURL("image/jpeg",0.9); decora(g,W,H,lat,z);
   return {src:cv.toDataURL("image/jpeg",0.86),base,w:W,h:H,z,lat};
 }
+/* Reduz a foto só no PDF (as originais ficam guardadas), para o arquivo não ficar grande demais para assinar no gov.br. */
+function reduzFoto(src,max,q){ return new Promise(r=>{ const i=new Image(); i.onload=()=>{ const sc=Math.min(1,max/Math.max(i.width,i.height)); const c=document.createElement("canvas"); c.width=Math.round(i.width*sc); c.height=Math.round(i.height*sc); const g=c.getContext("2d"); g.fillStyle="#fff"; g.fillRect(0,0,c.width,c.height); g.drawImage(i,0,0,c.width,c.height); r(c.toDataURL("image/jpeg",q)); }; i.onerror=()=>r(src); i.src=src; }); }
 function recorte(m,H){ return new Promise(r=>{ const i=new Image(); i.onload=()=>{ const c=document.createElement("canvas"); c.width=m.w; c.height=H; const g=c.getContext("2d"); g.drawImage(i,0,(m.h-H)/2,m.w,H,0,0,m.w,H); decora(g,m.w,H,m.lat,m.z); r(c.toDataURL("image/jpeg",0.86)); }; i.onerror=()=>r(m.src); i.src=m.base||m.src; }); }
 async function obterMapa(coord){
   const k=mapaKey(coord); if(!k) return null;
@@ -1328,7 +1330,8 @@ async function buildPdf(fmt){
       ensure(14+h); y+=3;
       font("bold",10.5); color(TEAL); doc.text(`Imagem ${b.n}`,ML,y+3.7); y+=5.2;
       font("normal",8.5); color(GREY); doc.splitTextToSize(b.meta,W).forEach(l=>{ doc.text(l,ML,y+3); y+=3.9; }); y+=1.2;
-      doc.addImage(b.src,"JPEG",ML+(W-w)/2,y,w,h,undefined,"FAST"); y+=h+4;
+      const nf=PHOTOS.length, fmax=nf>30?1000:nf>15?1150:1300, fq=nf>30?0.62:nf>15?0.68:0.74;
+      doc.addImage(await reduzFoto(b.src,fmax,fq),"JPEG",ML+(W-w)/2,y,w,h,undefined,"FAST"); y+=h+4;
     } else if(b.t==="sign"){
       ensure(62); y+=6; font("normal",10.5); color(INK); doc.text(V(b.local),PW-MR,y+3.7,{align:"right"}); y+=24;
       doc.setDrawColor(...INK); doc.setLineWidth(0.3); doc.line(PW/2-25,y,PW/2+25,y); y+=1;
