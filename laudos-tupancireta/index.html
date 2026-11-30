@@ -193,6 +193,7 @@ footer button{background:none;border:0;padding:0;color:var(--muted);text-decorat
 .enbox{border:1.5px solid #e0a43a;background:#fff8ea;border-radius:6px;padding:12px 14px;margin-top:16px}
 .enbox .hint2{margin:2px 0 8px}
 .pcbox{border:1px solid var(--line);background:#f4f8f8;border-radius:6px;padding:12px 14px;margin-top:14px}
+.pcbox.envio-alerta{border-color:#e0a24a;background:#fff7ea}
 .pcbox .tt{font-weight:700;margin:0 0 4px}
 .linkbox{word-break:break-all;background:#f4f8f8;border:1px solid var(--line);border-radius:6px;padding:10px;font-size:13.5px;margin:8px 0}
 .lpane{position:fixed;inset:0;background:var(--bg);z-index:45;overflow:auto;display:none;-webkit-overflow-scrolling:touch}
@@ -266,6 +267,7 @@ td.ck input{width:18px;height:18px;cursor:pointer}
     <p id="pendAssTxt"></p>
     <div class="acts"><a class="btn org sm" href="https://assinador.iti.br/assinatura/index.xhtml" target="_blank" rel="noopener">Assinar no gov.br</a><label class="btn pri sm"><input type="file" accept="application/pdf,.pdf" multiple data-assin="" hidden>Enviar PDFs assinados</label></div>
   </section>
+  <section class="pcbox" id="envioBox" hidden></section>
   <section class="pcbox lbox" id="lotesBox" hidden><p class="tt">📍 Lotes de vistoria</p><p class="hint2" id="lotesResumo">Pegue um lote de cerca de 10 endereços próximos para a sua equipe vistoriar. Cada endereço fica reservado para a sua equipe, e quem já tem laudo não aparece de novo.</p><button class="btn pri" type="button" id="btnLotes2">Ver lotes</button></section>
   <section class="guide" aria-label="Orientações">
     <h2>Orientações ao responsável técnico</h2>
@@ -1470,6 +1472,7 @@ function askDelete(id){
 }
 function bkInfo(){ return load(LS_BK,null); }
 function renderList(){
+  try{ renderEnvioBox(); }catch(e){}
   const L=INDEX; $("#histCount").textContent=L.length;
   const bk=bkInfo(); const since=L.filter(x=>!bk||x.updated>bk.em).length;
   const el=$("#bkState");
@@ -1824,8 +1827,27 @@ function telaConcluido(kind,base){
   if($("#mSharePdf")) $("#mSharePdf").onclick=sharePdf;
   if($("#mPc")) $("#mPc").onclick=()=>gerarLinkPc();
 }
+/* Quadro no topo: quantos laudos deste celular já chegaram à coordenação e quantos ainda não. */
+function renderEnvioBox(){
+  const box=$("#envioBox"); if(!box) return;
+  if(!ENVIO_ON){ box.hidden=true; return; }
+  const L=INDEX.filter(x=>x.status==="emitido" || ((x.familia||"").trim()||(x.endereco||"").trim()||x.fotos));
+  const env=L.filter(x=>x.status==="emitido" && (x.sync==="enviado" || (x.assinado && x.assSync==="enviado")));
+  const pend=L.filter(x=>x.status==="emitido" && !env.includes(x));
+  const rasc=L.filter(x=>x.status!=="emitido" && x.id!==CUR);
+  if(!L.length){ box.hidden=true; return; }
+  box.hidden=false;
+  const lin=[`✅ <b>${env.length}</b> ${env.length===1?"laudo enviado":"laudos enviados"} à coordenação.`];
+  if(pend.length) lin.push(`⏳ <b>${pend.length}</b> ${pend.length===1?"laudo aguardando":"laudos aguardando"} envio. ${navigator.onLine?"Mantenha o site aberto: o envio está sendo feito agora.":"Será enviado quando houver internet: abra o site com sinal."}`);
+  if(rasc.length) lin.push(`✏️ <b>${rasc.length}</b> ${rasc.length===1?"laudo ainda não foi enviado":"laudos ainda não foram enviados"} porque o PDF não foi gerado: ${rasc.slice(0,3).map(x=>esc(x.familia||x.endereco||"sem identificação")).join(", ")}${rasc.length>3?"…":""}. Abra em <b>Meus laudos</b> e toque em <b>Gerar PDF</b>.`);
+  box.className="pcbox"+(pend.length||rasc.length?" envio-alerta":"");
+  box.innerHTML=`<p class="tt">📤 Seus laudos neste celular</p><p class="hint2" style="line-height:1.7">${lin.join("<br>")}</p>${pend.length||rasc.length?`<div class="acts">${pend.length&&navigator.onLine?'<button class="btn pri sm" type="button" id="envAgora">Enviar agora</button>':""}<button class="btn sec2 sm" type="button" id="envLista">Ver Meus laudos</button></div>`:""}`;
+  const a=$("#envAgora"); if(a) a.onclick=()=>{ trySend(); toast("Enviando os laudos à coordenação…"); };
+  const b=$("#envLista"); if(b) b.onclick=()=>{ const d=$("#secHist"); d.open=true; d.scrollIntoView({behavior:"smooth",block:"start"}); };
+}
 function atualizaSituacao(){
   try{ updateStatus(); }catch(e){}
+  try{ renderEnvioBox(); }catch(e){}
   const m=$("#mConc"); if(m){ const it=INDEX.find(x=>x.id===m.dataset.id); $("#mStatus").innerHTML=linhasStatus(it); }
   const box=$("#curState"); if(!box) return;
   const it=INDEX.find(x=>x.id===CUR);
