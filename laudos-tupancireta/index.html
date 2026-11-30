@@ -1481,7 +1481,7 @@ function renderList(){
   else { el.textContent=`Cópia de segurança em ${new Date(bk.em).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}`; }
   const st={rascunho:"Em preenchimento",emitido:"PDF gerado"};
   const stx=r=>r.assinado?'<b style="color:var(--ok)">Assinado</b>':(st[r.status]||r.status)+(r.status==="emitido"?'<br><span class="hint" style="color:#9a4a10">Aguardando assinatura</span>':"");
-  $("#histBody").innerHTML = L.length ? selBar()+`<table><thead><tr><th class="ck"></th><th>Família</th><th>Endereço</th><th>Situação</th><th>Atualizado</th><th></th></tr></thead><tbody>${L.map(r=>`<tr${r.id===CUR?' style="background:#f1f6f5"':""}><td class="ck"><input type="checkbox" data-chk="${r.id}" ${SEL.has(r.id)?"checked":""} aria-label="Selecionar"></td><td>${esc(r.familia||"(sem identificação)")}${r.id===CUR?' <span class="hint">· em edição</span>':""}</td><td>${esc(r.endereco)}${r.bairro?" – "+esc(r.bairro):""}</td><td>${stx(r)}${ENVIO_ON&&r.assSync==="enviado"?'<br><span class="hint" style="color:var(--ok)">Assinado enviado à coordenação</span>':""}${ENVIO_ON&&r.assSync==="pendente"?'<br><span class="hint" style="color:#9a4a10">Assinado aguardando internet</span>':""}${!r.assSync&&ENVIO_ON&&r.sync==="enviado"?'<br><span class="hint" style="color:var(--ok)">Enviado à coordenação</span>':""}${ENVIO_ON&&r.sync==="pendente"?'<br><span class="hint" style="color:#9a4a10">Envio aguardando internet</span>':""}</td><td>${esc(new Date(r.updated).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}))}</td><td style="white-space:nowrap">${r.status==="emitido"&&!r.assinado?`<label class="btn org sm"><input type="file" accept="application/pdf,.pdf" data-assin="${r.id}" hidden>Enviar assinado</label> `:""}${r.id===CUR?"":`<button class="btn sec2 sm" data-open="${r.id}">Abrir</button> `}<button class="btn sec2 sm" data-del="${r.id}">Excluir</button></td></tr>`).join("")}</tbody></table>` : `<p class="empty">Nenhum laudo salvo ainda neste aparelho.</p>`;
+  $("#histBody").innerHTML = L.length ? selBar()+`<table><thead><tr><th class="ck"></th><th>Família</th><th>Endereço</th><th>Situação</th><th>Atualizado</th><th></th></tr></thead><tbody>${L.map(r=>`<tr${r.id===CUR?' style="background:#f1f6f5"':""}><td class="ck"><input type="checkbox" data-chk="${r.id}" ${SEL.has(r.id)?"checked":""} aria-label="Selecionar"></td><td>${esc(r.familia||"(sem identificação)")}${r.id===CUR?' <span class="hint">· em edição</span>':""}</td><td>${esc(r.endereco)}${r.bairro?" – "+esc(r.bairro):""}</td><td>${stx(r)}${ENVIO_ON&&r.assSync==="enviado"?'<br><span class="hint" style="color:var(--ok)">Assinado enviado à coordenação</span>':""}${ENVIO_ON&&r.assSync==="pendente"?'<br><span class="hint" style="color:#9a4a10">${navigator.onLine?"Assinado na fila de envio":"Assinado aguardando internet"}</span>':""}${!r.assSync&&ENVIO_ON&&r.sync==="enviado"?'<br><span class="hint" style="color:var(--ok)">Enviado à coordenação</span>':""}${ENVIO_ON&&r.sync==="pendente"?'<br><span class="hint" style="color:#9a4a10">${navigator.onLine?"Na fila de envio":"Envio aguardando internet"}</span>':""}</td><td>${esc(new Date(r.updated).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}))}</td><td style="white-space:nowrap">${r.status==="emitido"&&!r.assinado?`<label class="btn org sm"><input type="file" accept="application/pdf,.pdf" data-assin="${r.id}" hidden>Enviar assinado</label> `:""}${r.id===CUR?"":`<button class="btn sec2 sm" data-open="${r.id}">Abrir</button> `}<button class="btn sec2 sm" data-del="${r.id}">Excluir</button></td></tr>`).join("")}</tbody></table>` : `<p class="empty">Nenhum laudo salvo ainda neste aparelho.</p>`;
   $$("[data-open]").forEach(b=>b.onclick=()=>openLaudo(b.dataset.open));
   for(const id of [...SEL]) if(!INDEX.some(x=>x.id===id)) SEL.delete(id);
   if(L.length) bindSel();
@@ -1657,23 +1657,30 @@ async function setSync(id,st,extra){
   const it=INDEX.find(x=>x.id===id); if(!it) return;
   it.sync=st; Object.assign(it,extra||{}); await IDB.set("index",INDEX); renderList();
 }
+let SEND_ERR=null;
 async function trySend(){
   if(!ENVIO_ON || SENDING || !navigator.onLine) return;
   const pend=INDEX.filter(x=>x.sync==="pendente"), pa=INDEX.filter(x=>x.assSync==="pendente");
   if(!pend.length && !pa.length) return;
-  SENDING=true;
-  const post=body=>fetch(ENVIO.url,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({chave:ENVIO.chave,...body})}).then(r=>r.json());
+  SENDING=true; atualizaSituacao();
+  // cada envio tem até 5 minutos; se um laudo falhar, os outros da fila continuam sendo enviados
+  const post=body=>{ const ac=new AbortController(), t=setTimeout(()=>ac.abort(),300000);
+    return fetch(ENVIO.url,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({chave:ENVIO.chave,...body}),signal:ac.signal}).then(r=>r.json()).finally(()=>clearTimeout(t)); };
+  const falhou=e=>{ SEND_ERR={em:Date.now(),msg:String(e&&e.message||e)}; console.warn("envio não concluído",e); };
+  let erros=0;
   try{
     for(const it of pend){
+      if(!navigator.onLine) return;
       const q=await IDB.get("fila:"+it.id); if(!q){ await setSync(it.id,""); continue; }
       try{
         ENVIANDO=it.id; atualizaSituacao();
         const j=await post(q);
         if(j.ok){ await IDB.del("fila:"+it.id); await setSync(it.id,"enviado",Object.assign({syncEm:new Date().toISOString()},q.dados?{pcEm:new Date(Date.now()+1000).toISOString()}:{})); toast(`Laudo de ${it.familia||"sem identificação"} enviado à coordenação.`); }
         else throw new Error(j.erro||"erro");
-      }catch(e){ return; }
+      }catch(e){ falhou(e); if(++erros>=3) return; }
     }
     for(const it of pa){
+      if(!navigator.onLine) return;
       const q=await IDB.get("ass:"+it.id); if(!q){ it.assSync=""; await IDB.set("index",INDEX); continue; }
       try{
         ENVIANDO=it.id+":ass"; atualizaSituacao();
@@ -1681,9 +1688,20 @@ async function trySend(){
         const j=await post({id:it.id,assinado:q.b64,nomeAssinado:it.base?`${it.base}_assinado.pdf`:q.nome,meta:r?metaFor(r.S,r.PHOTOS):{}});
         if(j.ok){ await IDB.del("ass:"+it.id); it.assSync="enviado"; await IDB.set("index",INDEX); renderList(); toast(`Laudo assinado de ${it.familia||"sem identificação"} enviado à coordenação.`); }
         else throw new Error(j.erro||"erro");
-      }catch(e){ return; }
+      }catch(e){ falhou(e); if(++erros>=3) return; }
     }
+    if(!erros) SEND_ERR=null;
   } finally { SENDING=false; ENVIANDO=null; atualizaSituacao(); }
+}
+/* Situação do envio de um item da fila, em palavras: sem internet, na fila, enviando ou nova tentativa. */
+function filaTxt(it,ass){
+  if(!navigator.onLine) return ass?"aguardando internet para envio.":null;
+  const fila=[...INDEX.filter(x=>x.sync==="pendente").map(x=>x.id),...INDEX.filter(x=>x.assSync==="pendente").map(x=>x.id+":ass")];
+  const k=ass?it.id+":ass":it.id, p=fila.indexOf(k)+1;
+  if(ENVIANDO===k) return "sendo enviado agora…";
+  if(SENDING && p>0) return `na fila de envio (${p}º de ${fila.length}). Os laudos são enviados um de cada vez; mantenha o site aberto.`;
+  if(SEND_ERR) return "a última tentativa de envio não foi concluída. Nova tentativa automática em até 1 minuto; mantenha o site aberto.";
+  return "aguardando envio. Mantenha o site aberto.";
 }
 
 
@@ -1798,12 +1816,12 @@ function linhasStatus(it){
   let env;
   if(!ENVIO_ON) env="";
   else if(ENVIANDO===it.id && it.sync==="pendente") env=`<li>${wt}<span><b>Enviando à coordenação…</b> mantenha o site aberto.</span></li>`;
-  else if(it.sync==="pendente") env=`<li>${wt}<span><b>Envio aguardando internet.</b> Será feito automaticamente quando o sinal voltar, com o site aberto.</span></li>`;
+  else if(it.sync==="pendente") env=navigator.onLine?`<li>${wt}<span><b>Envio à coordenação:</b> ${filaTxt(it,false)}</span></li>`:`<li>${wt}<span><b>Envio aguardando internet.</b> Será feito automaticamente quando o sinal voltar, com o site aberto.</span></li>`;
   else if(it.sync==="enviado") env=`<li>${ok}<span><b>Recebido pela coordenação</b> (Google Drive)${it.syncEm?" às "+hhmm(it.syncEm):""}.</span></li>`;
   else env="";
   let ass;
   if(it.assinado && it.assSync==="enviado") ass=`<li>${ok}<span><b>PDF assinado recebido pela coordenação.</b> Laudo finalizado.</span></li>`;
-  else if(it.assinado) ass=`<li>${wt}<span><b>PDF assinado ${ENVIANDO===it.id+":ass"?"sendo enviado…":"aguardando internet para envio."}</b></span></li>`;
+  else if(it.assinado) ass=`<li>${wt}<span><b>PDF assinado:</b> ${filaTxt(it,true)}</span></li>`;
   else ass=`<li>${no}<span><b>Falta enviar o PDF assinado</b> pelo gov.br.</span></li>`;
   return `<ul class="stl"><li>${ok}<span><b>Laudo gerado e salvo neste aparelho.</b></span></li>${env}${ass}</ul>`;
 }
@@ -1838,7 +1856,7 @@ function renderEnvioBox(){
   if(!L.length){ box.hidden=true; return; }
   box.hidden=false;
   const lin=[`✅ <b>${env.length}</b> ${env.length===1?"laudo enviado":"laudos enviados"} à coordenação.`];
-  if(pend.length) lin.push(`⏳ <b>${pend.length}</b> ${pend.length===1?"laudo aguardando":"laudos aguardando"} envio. ${navigator.onLine?"Mantenha o site aberto: o envio está sendo feito agora.":"Será enviado quando houver internet: abra o site com sinal."}`);
+  if(pend.length) lin.push(`⏳ <b>${pend.length}</b> ${pend.length===1?"laudo aguardando":"laudos aguardando"} envio. ${!navigator.onLine?"Será enviado quando houver internet: abra o site com sinal.":SENDING?"O envio está sendo feito agora, um laudo de cada vez: mantenha o site aberto.":SEND_ERR?"A última tentativa não foi concluída; nova tentativa automática em até 1 minuto. Mantenha o site aberto.":"Mantenha o site aberto para enviar."}`);
   if(rasc.length) lin.push(`✏️ <b>${rasc.length}</b> ${rasc.length===1?"laudo ainda não foi enviado":"laudos ainda não foram enviados"} porque o PDF não foi gerado: ${rasc.slice(0,3).map(x=>esc(x.familia||x.endereco||"sem identificação")).join(", ")}${rasc.length>3?"…":""}. Abra em <b>Meus laudos</b> e toque em <b>Gerar PDF</b>.`);
   box.className="pcbox"+(pend.length||rasc.length?" envio-alerta":"");
   box.innerHTML=`<p class="tt">📤 Seus laudos neste celular</p><p class="hint2" style="line-height:1.7">${lin.join("<br>")}</p>${pend.length||rasc.length?`<div class="acts">${pend.length&&navigator.onLine?'<button class="btn pri sm" type="button" id="envAgora">Enviar agora</button>':""}<button class="btn sec2 sm" type="button" id="envLista">Ver Meus laudos</button></div>`:""}`;
