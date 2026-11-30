@@ -1957,11 +1957,20 @@ function lrefEquipe(){
   const m=lmeus().filter(x=>x.c); if(m.length) return [m[m.length-1].c,`do lote ${m[m.length-1].l}`];
   return null;
 }
-function abrirLotes(){ $("#lpane").classList.add("on"); document.body.style.overflow="hidden"; lgeo(); lpaint(); if(leq() && navigator.onLine) lcall(LVIEW?{lote:LVIEW}:{}); }
+function abrirLotes(){ lautoRefresh(); $("#lpane").classList.add("on"); document.body.style.overflow="hidden"; lgeo(); lpaint(); if(leq() && navigator.onLine) lcall(LVIEW?{lote:LVIEW}:{}); }
+let LAUTO=null;
+function lautoRefresh(){ clearInterval(LAUTO); LAUTO=setInterval(async()=>{
+  if(!$("#lpane").classList.contains("on") || !LVIEW || LBUSY || !navigator.onLine || document.hidden) return;
+  try{ const l=LVIEW, r=await lpost({lote:l}); if(!r||!r.ok||!r.lote||LVIEW!==l||LBUSY) return;
+    r.lote.em=Date.now(); LDATA.lotes=r.lotes||LDATA.lotes; LDATA.vistos=Object.assign({},LDATA.vistos||{},{[l]:r.lote}); store(LS_LCACHE,LDATA);
+    const y=$("#lpane").scrollTop; lpaint(); $("#lpane").scrollTop=y; }catch(e){}
+},45000); }
 function fecharLotes(){ $("#lpane").classList.remove("on"); document.body.style.overflow=""; }
 function ldt(ms){ const d=new Date(ms); return d.toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"})+" às "+d.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"}); }
 function lmeus(){ return (LDATA&&LDATA.lotes||[]).filter(x=>x.meu>0||leqIgual(x.eq,leq())); }
 /* Laudo já gerado (PDF) neste aparelho para o endereço do lote, mesmo que ainda não tenha chegado à coordenação. */
+/* Casa que um colega da equipe começou a vistoriar (marcada no servidor ao tocar em "Fazer laudo"). */
+function lvisOutro(i,m){ return !!(i.vi && i.s==="atribuído" && leqIgual(i.q,leq()) && !(m||load(LS_LMEUS,{}))[i.c] && i.vi.trim().toLowerCase()!==String(S.rtNome||"").trim().toLowerCase()); }
 function lfeitoLocal(c,m){ const id=(m||load(LS_LMEUS,{}))[c]; const z=id&&INDEX.find(y=>y.id===id); return z&&z.status==="emitido"?z:null; }
 function llocais(l){ const v=LDATA&&LDATA.vistos&&LDATA.vistos[l]; if(!v) return 0; const m=load(LS_LMEUS,{}); return v.itens.filter(i=>i.s==="atribuído"&&leqIgual(i.q,leq())&&lfeitoLocal(i.c,m)).length; }
 /* Com sinal, guarda no aparelho os endereços de todos os lotes da equipe e dos lotes livres mais próximos, para uso sem internet. */
@@ -2063,14 +2072,15 @@ function lviewHtml(v){
   const x=(LDATA.lotes||[]).find(y=>y.l===v.l)||{};
   let h=`<div class="lrow" style="margin:14px 0 4px"><button class="btn sec2" id="lpVoltar">← Voltar aos lotes</button></div><h3>Lote ${esc(v.l)}</h3><p class="hint2">${esc(x.b||"")}${x.ru?" · "+esc(x.ru):""}</p>`;
   if(!minha && v.itens.some(i=>i.s==="livre")) h+=`<div class="lrow"><button class="btn pri" data-pegar="${esc(v.l)}">Pegar este lote</button></div>`;
-  const aberto=i=>i.s==="atribuído"&&leqIgual(i.q,leq())&&!lfeitoLocal(i.c,meusLaudos) || (!minha && i.s==="livre");
+  const aberto=i=>i.s==="atribuído"&&leqIgual(i.q,leq())&&!lfeitoLocal(i.c,meusLaudos)&&!lvisOutro(i,meusLaudos) || (!minha && i.s==="livre");
   const rota=lrota(v.itens.filter(aberto)), fech=v.itens.filter(i=>!aberto(i));
   const it=rota.concat(fech); LROTA=rota;
   if(v.itens.some(i=>i.la!=null)) h+=`<div id="lpMap" style="height:260px;border:1px solid var(--line);border-radius:6px;margin:8px 0 4px"></div><p class="hint2">${rota.length?`Os endereços pendentes estão numerados na ordem do caminho, sempre para o vizinho mais próximo${LPOS?", a partir de onde você está":""}. Os já concluídos aparecem em cinza.`:"Todos os endereços deste lote já foram concluídos."}</p>`;
   h+=it.map(i=>{
     const nr=rota.indexOf(i);
     const meu=leqIgual(i.q,leq()), fl=meu&&i.s==="atribuído"?lfeitoLocal(i.c,meusLaudos):null;
-    const st=fl?["Feito neste aparelho","ok"]:SIT[i.s]||[i.s,""];
+    const vo=!fl&&lvisOutro(i,meusLaudos);
+    const st=fl?["Feito neste aparelho","ok"]:vo?["Em vistoria por "+i.vi,"at"]:SIT[i.s]||[i.s,""];
     const nav=i.la!=null?`https://www.google.com/maps/dir/?api=1&destination=${i.la},${i.lo}`:`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(i.e+", Tupanciretã - RS")}`;
     const loc=meusLaudos[i.c];
     let a=`<a class="btn sec2" href="${nav}" target="_blank" rel="noopener">Como chegar</a>`;
@@ -2085,7 +2095,7 @@ function lviewHtml(v){
         <div class="acts"><button class="btn sec2" data-ja="${esc(i.c)}" data-id="${esc(i.pl.id)}">É este imóvel: já tem laudo</button><button class="btn sec2" data-naoe="${esc(i.c)}" data-id="${esc(i.pl.id)}">Não é este imóvel</button></div></div>`;
     const quem=i.q&&!meu&&i.s==="atribuído"?` · com a ${esc(i.q)}`:"";
     return `<div class="lend ${st[1]==="ok"?"fe":st[1]==="no"?"no":""}"><div class="t" style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><span class="e">${nr>=0?`<span class="lnum">${nr+1}</span>`:""}${esc(i.e||"(sem endereço)")}</span><span>${i.p?`<span class="chip pr">${esc(i.p.toLowerCase())}</span> `:""}<span class="chip ${st[1]}">${st[0]}</span></span></div>
-      <div class="s">${esc(i.b)} · código ${esc(i.c)}${quem}${i.o&&i.s!=="atribuído"?" · "+esc(i.o):""}${fl?(fl.sync==="enviado"?" · laudo enviado à coordenação":" · laudo aguardando envio à coordenação"):loc&&i.s==="atribuído"?" · laudo iniciado neste aparelho":""}${nr>=0&&i.la==null?" · sem coordenada: localize pelo nome da rua":""}</div>${pista}<div class="acts">${a}</div></div>`;
+      <div class="s">${esc(i.b)} · código ${esc(i.c)}${quem}${i.o&&i.s!=="atribuído"?" · "+esc(i.o):""}${fl?(fl.sync==="enviado"?" · laudo enviado à coordenação":" · laudo aguardando envio à coordenação"):loc&&i.s==="atribuído"?" · laudo iniciado neste aparelho":""}${vo?` · ${esc(i.vi)} começou esta vistoria${i.vt?" às "+esc(i.vt):""}; siga para a próxima casa`:""}${nr>=0&&i.la==null?" · sem coordenada: localize pelo nome da rua":""}</div>${pista}<div class="acts">${a}</div></div>`;
   }).join("");
   if(minha && !rota.length){ const outro=lmeus().find(y=>y.l!==v.l && (y.meu-llocais(y.l))>0);
     if(outro) h+=`<div class="pista" style="margin-top:14px"><b>Lote concluído.</b> A sua equipe ainda tem endereços pendentes no lote <b>${esc(outro.l)}</b> (${esc(outro.b)}).<div class="acts"><button class="btn pri" data-ver2="${esc(outro.l)}">Abrir o ${esc(outro.l)}</button></div></div>`; }
@@ -2128,8 +2138,14 @@ function lbindView(){
     $("#mNao").onclick=async()=>{ const m=($('input[name=lpMot]:checked')||{}).value||""; const o=$("#lpMotObs").value.trim(); closeModal(); await lcall({acao:"end_marcar",lote:LVIEW,codigo:b.dataset.nao,sit:"não vistoriado",motivo:o?`${m} (${o})`:m},"Registrado."); };
   });
 }
-async function lfazer(c){
+async function lfazer(c,forcar){
   const v=LDATA.vistos[LVIEW], i=v&&v.itens.find(z=>z.c===c); if(!i) return;
+  if(!forcar && lvisOutro(i)){
+    modal(`<h3>Casa em vistoria</h3><p><b>${esc(i.vi)}</b>, da sua equipe, começou o laudo deste endereço${i.vt?" às "+esc(i.vt):""}. Para não repetir a vistoria, siga para a próxima casa da lista.</p><div class="acts"><button class="btn sec2" data-close>Voltar à lista</button><button class="btn pri" id="mVis">Fazer mesmo assim</button></div>`);
+    $("#mVis").onclick=()=>{ closeModal(); lfazer(c,true); }; return;
+  }
+  i.vi=String(S.rtNome||"").trim(); store(LS_LCACHE,LDATA);
+  if(navigator.onLine && ENVIO_ON) lpost({acao:"end_iniciar",codigo:c}).catch(()=>{});
   if(hasContent(S,PHOTOS)) await newLaudo(true);
   const bai=String(i.b||"").replace(/^(do|da|de|dos|das)\s+/i,"");
   S.end=i.e.replace(/\s*\(perto do nº\s*(\d+)\)/i,", nº $1 (aprox.)"); S._endAuto=false;
