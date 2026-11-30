@@ -2164,7 +2164,27 @@ function renderLoteTag(){
   t.innerHTML=`<span>📍 Endereço do lote <b>${esc(S.loteEnd||"")}</b> (código ${esc(S.codEnd)}). Ao enviar o laudo, este endereço é marcado como concluído.</span><button type="button" id="ltDesv">Desvincular</button>`;
   $("#ltDesv").onclick=()=>{ const m=load(LS_LMEUS,{}); if(m[S.codEnd]===CUR){ delete m[S.codEnd]; store(LS_LMEUS,m); } S.codEnd=""; S.loteEnd=""; changed(); renderLoteTag(); toast("Laudo desvinculado do endereço do lote."); };
 }
+/* ====================== Proteção do laudo já gerado ======================
+   Evita que o laudo de uma casa seja sobrescrito pelo da casa seguinte: ao mexer na identificação,
+   no endereço, na localização ou nas fotos de um laudo já gerado, o site pergunta se é outra casa. */
+const GUARD_OK=new Set();
+function guardEmitido(ev){
+  const it=INDEX.find(x=>x.id===CUR);
+  if(!it || it.status!=="emitido" || GUARD_OK.has(CUR)) return false;
+  ev.preventDefault(); ev.stopImmediatePropagation();
+  const alvo=ev.currentTarget||ev.target; if(alvo.blur) alvo.blur();
+  modal(`<h3>Este laudo já foi gerado</h3><p>Laudo de <b>${esc(it.familia||"sem identificação")}</b>${it.endereco?" · "+esc(it.endereco):""}.</p><p>Se você está em <b>outra casa</b>, inicie um laudo novo. Alterar este laudo substitui o anterior, inclusive a cópia enviada à coordenação.</p><div class="acts col"><button class="btn pri big" id="gNovo">É outra casa: iniciar laudo novo</button><button class="btn link" id="gCorr">É a mesma casa: corrigir este laudo</button></div>`);
+  $("#gNovo").onclick=async()=>{ closeModal(); await newLaudo(true); toast("Novo laudo iniciado. Os dados do evento e do responsável foram mantidos."); setTimeout(()=>{ try{ alvo.focus(); }catch(e){} },150); };
+  $("#gCorr").onclick=()=>{ closeModal(); GUARD_OK.add(CUR); try{ if(alvo.type==="file"||alvo.tagName==="BUTTON") alvo.click(); else setTimeout(()=>alvo.focus(),150); }catch(e){} };
+  return true;
+}
+function initGuard(){
+  ["famNome","cpf","end","bairro","coord","moradores"].forEach(id=>{ const el=$("#"+id); if(el) el.addEventListener("focus",guardEmitido,true); });
+  ["btnGeo"].forEach(id=>{ const el=$("#"+id); if(el) el.addEventListener("click",guardEmitido,true); });
+  ["inCam","inFiles"].forEach(id=>{ const el=$("#"+id); if(el) el.addEventListener("click",guardEmitido,true); });
+}
 function initLotes(){
+  initGuard();
   $("#btnLotes").hidden=!ENVIO_ON;
   if(!ENVIO_ON){ return; }
   $("#btnLotes").onclick=abrirLotes; $("#btnLotes2").onclick=abrirLotes;
