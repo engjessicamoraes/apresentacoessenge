@@ -1152,7 +1152,7 @@ async function parceiros(){
 }
 
 /* ====================== Word (.docx) ====================== */
-async function buildDocx(){
+async function buildDocx(fmt){
   await prepMapa();
   const d=window.docx;
   const {Document,Packer,Paragraph,TextRun,ImageRun,Header,Footer,AlignmentType,TabStopType,BorderStyle,PageNumber,ExternalHyperlink,Table,TableRow,TableCell,WidthType,VerticalAlign}=d;
@@ -1237,11 +1237,11 @@ async function buildDocx(){
     styles:{default:{document:{run:{font:"Calibri",size:22,color:"1E2B2A"}}}},
     sections:[{properties:{page:{size:{width:11906,height:16838},margin:{top:1700,bottom:1300,left:1134,right:1134,header:567,footer:567}}},headers:{default:header},footers:{default:footer},children:kids}]
   });
-  return Packer.toBlob(doc);
+  return fmt==="b64" ? Packer.toBase64String(doc) : Packer.toBlob(doc);
 }
 
 /* ====================== PDF ====================== */
-async function buildPdf(){
+async function buildPdf(fmt){
   await prepMapa();
   const {jsPDF}=window.jspdf;
   const doc=new jsPDF({unit:"mm",format:"a4",compress:true});
@@ -1369,7 +1369,7 @@ async function buildPdf(){
     font("normal",8); color(GREY); doc.text(FOOT,ML,PH-9.5); doc.text(`Página ${i} de ${n}`,PW-MR,PH-9.5,{align:"right"});
   }
   doc.setProperties({title:TITLE1,author:S.rtNome||"SENGE-RS",subject:`${S.famNome||""} – ${S.end||""}`,creator:"Laudos SENGE Solidário"});
-  return doc.output("blob");
+  return fmt==="b64" ? doc.output("datauristring").split(",")[1] : doc.output("blob");
 }
 
 /* ====================== Download ====================== */
@@ -1632,13 +1632,15 @@ function metaFor(s,ph){
 async function enqueueSend(id,kind,blob,base){
   if(!ENVIO_ON) return;
   const q={id,meta:metaFor(S,PHOTOS)};
-  q[kind]=await blobToB64(blob); q[kind==="pdf"?"nomePdf":"nomeDocx"]=`${base}.${kind}`;
+  // a cópia da coordenação é gerada direto em texto (base64); se a conversão do arquivo falhar, o arquivo é gerado de novo nesse formato
+  const b64=k=>k==="pdf"?buildPdf("b64"):buildDocx("b64");
+  try{ q[kind]=await blobToB64(blob); }catch(e){ q[kind]=await b64(kind); }
+  q[kind==="pdf"?"nomePdf":"nomeDocx"]=`${base}.${kind}`;
   // gera também o outro formato, para a coordenação receber PDF e Word
   const other=kind==="pdf"?"docx":"pdf";
   try{
     if(other==="pdf") await waitLib(()=>window.jspdf&&window.jspdf.jsPDF); else await waitLib(()=>window.docx&&window.docx.Packer);
-    const b2= other==="pdf" ? await buildPdf() : await buildDocx();
-    q[other]=await blobToB64(b2); q[other==="pdf"?"nomePdf":"nomeDocx"]=`${base}.${other}`;
+    q[other]=await b64(other); q[other==="pdf"?"nomePdf":"nomeDocx"]=`${base}.${other}`;
   }catch(e){ console.warn("outro formato não gerado",e); }
   if(volTok()){ q.tok=volTok(); q.dados=pcDados(id,S,PHOTOS); q.resumo=pcResumo(INDEX.find(x=>x.id===id)); }
   await IDB.set("fila:"+id,q);
