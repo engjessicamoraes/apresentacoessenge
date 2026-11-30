@@ -1904,7 +1904,7 @@ const lcod=()=>load(LS_LCOD,""), leq=()=>load(LS_LEQ,"");
 const lnorm=s=>String(s||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase().replace(/\s+/g," ").trim();
 const leqIgual=(a,b)=>lnorm(a)!=="" && lnorm(a)===lnorm(b);
 function lpost(body){
-  return fetch(ENVIO.url,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({chave:ENVIO.chave,cod:lcod(),equipe:leq(),nome:S.rtNome||"",reg:S.rtReg||"",tel:S.rtTel||"",acao:"lote_resumo",...body})}).then(r=>r.json());
+  return fetch(ENVIO.url,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({chave:ENVIO.chave,equipe:leq(),nome:S.rtNome||"",reg:S.rtReg||"",tel:S.rtTel||"",acao:"lote_resumo",...body})}).then(r=>r.json());
 }
 const LERR={codigo:"Código de acesso incorreto. Confira o código enviado no grupo das equipes.",ocupado:"Este lote acabou de ser pego por outra equipe. Escolha outro.",limite:"Sua equipe já tem o máximo de lotes abertos. Termine ou devolva um lote antes de pegar outro.",equipe:"Informe o nome da sua equipe.",nome:"Preencha o seu nome em Responsável técnico.",outra:"Este endereço está com outra equipe.",endereco:"Endereço não encontrado na lista.",lote:"Lote não encontrado."};
 async function lcall(body,okMsg){
@@ -1913,7 +1913,6 @@ async function lcall(body,okMsg){
   try{
     const r=await lpost(body);
     if(!r.ok){
-      if(r.erro==="codigo"){ store(LS_LCOD,""); LDATA=null; }
       toast(LERR[r.erro]||"Não foi possível concluir. Tente novamente.",true);
       if(r.erro==="ocupado"||r.erro==="outra"){ LBUSY=false; await lcall({}); }
       return false;
@@ -1955,7 +1954,7 @@ function lrefEquipe(){
   const m=lmeus().filter(x=>x.c); if(m.length) return [m[m.length-1].c,`do lote ${m[m.length-1].l}`];
   return null;
 }
-function abrirLotes(){ $("#lpane").classList.add("on"); document.body.style.overflow="hidden"; lgeo(); lpaint(); if(lcod() && leq() && navigator.onLine) lcall(LVIEW?{lote:LVIEW}:{}); }
+function abrirLotes(){ $("#lpane").classList.add("on"); document.body.style.overflow="hidden"; lgeo(); lpaint(); if(leq() && navigator.onLine) lcall(LVIEW?{lote:LVIEW}:{}); }
 function fecharLotes(){ $("#lpane").classList.remove("on"); document.body.style.overflow=""; }
 function ldt(ms){ const d=new Date(ms); return d.toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"})+" às "+d.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"}); }
 function lmeus(){ return (LDATA&&LDATA.lotes||[]).filter(x=>x.meu>0||leqIgual(x.eq,leq())); }
@@ -1967,12 +1966,6 @@ function lresumoTopo(){
 function lpaint(busy){
   const B=$("#lpBody"); if(!B || !$("#lpane").classList.contains("on")) return;
   if(busy){ B.style.opacity=".6"; return; } B.style.opacity="";
-  if(!lcod()){
-    B.innerHTML=`<p class="hint2">Os endereços a vistoriar são de uso restrito das equipes da missão. Digite o código de acesso enviado pela coordenação no grupo das equipes.</p>
-    <div class="lrow"><input type="text" id="lpCod" autocomplete="off" placeholder="Código de acesso"><button class="btn pri" id="lpEntrar">Entrar</button></div>`;
-    $("#lpEntrar").onclick=async()=>{ const v=$("#lpCod").value.trim(); if(!v) return; store(LS_LCOD,v); if(leq()) await lcall({}); else lpaint(); };
-    return;
-  }
   if(!(S.rtNome||"").trim() || !(S.rtReg||"").trim()){
     B.innerHTML=`<p class="hint2">Antes de pegar um lote, preencha o seu <b>nome</b> e o seu <b>registro profissional</b> em <b>2. Responsável técnico</b>. Esses dados identificam quem está com cada endereço.</p><button class="btn pri" id="lpIrRT">Preencher meus dados</button>`;
     $("#lpIrRT").onclick=()=>{ fecharLotes(); const d=$("#secB"); d.open=true; d.scrollIntoView({behavior:"smooth",block:"start"}); };
@@ -2122,7 +2115,7 @@ function initLotes(){
   if(!ENVIO_ON){ return; }
   $("#btnLotes").onclick=abrirLotes; $("#btnLotes2").onclick=abrirLotes;
   $("#lpFechar").onclick=fecharLotes;
-  $("#lpAtu").onclick=()=>{ if(!lcod()||!leq()){ lpaint(); return; } lcall(LVIEW?{lote:LVIEW}:{} ,"Lotes atualizados."); };
+  $("#lpAtu").onclick=()=>{ if(!leq()){ lpaint(); return; } lcall(LVIEW?{lote:LVIEW}:{} ,"Lotes atualizados."); };
   window.addEventListener("online",()=>lpaint()); window.addEventListener("offline",()=>lpaint());
   lresumoTopo(); renderLoteTag();
   if(new URLSearchParams(location.search).has("lotes")) abrirLotes();
