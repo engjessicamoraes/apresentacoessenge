@@ -108,7 +108,7 @@ button.lnk{background:none;border:0;padding:0;font:inherit;color:var(--teal);tex
 </div></div>
 <div class="titlebar"><div class="in">
   <div><h1>Mapa dos imóveis vistoriados</h1><p>Tupanciretã/RS · Laudos de unidades habitacionais · <span id="upd">Carregando…</span></p></div>
-  <div class="acts" style="display:flex;gap:8px;flex-wrap:wrap"><a class="back" href="#postes">Relação de postes</a><a class="back" href="./">Preencher um laudo</a></div>
+  <div class="acts" style="display:flex;gap:8px;flex-wrap:wrap"><a class="back" href="./?lotes">Lotes de vistoria</a><a class="back" href="#postes">Relação de postes</a><a class="back" href="./">Preencher um laudo</a></div>
 </div></div>
 <main>
   <div class="card"><div class="stats" id="stats"></div></div>
@@ -164,7 +164,7 @@ function draw() {
       .bindPopup(`<b>${esc(c)}</b><br>${p.bairro ? "Bairro: " + esc(p.bairro) + "<br>" : ""}${p.tipo ? "Tipo construtivo: " + esc(p.tipo) + "<br>" : ""}${p.danos ? "Danos: " + esc(p.danos) + "<br>" : ""}${p.energia ? "Entrada de energia: " + esc(p.energia) + "<br>" : ""}${p.data ? "Laudo recebido em " + esc(p.data) : ""}`)
       .addTo(layer);
   });
-  if (!fitted && vis.length) { map.fitBounds(L.latLngBounds(vis.map(p => [p.lat, p.lng])).pad(0.2), { maxZoom: 16 }); fitted = true; }
+  if (!fitted && vis.length) { const perto = vis.filter(p => Math.abs(p.lat + 29.08) < 0.25 && Math.abs(p.lng + 53.84) < 0.3); map.fitBounds(L.latLngBounds((perto.length ? perto : vis).map(p => [p.lat, p.lng])).pad(0.2), { maxZoom: 16 }); fitted = true; }
 }
 
 let POSTES = [], PF = "perda";
