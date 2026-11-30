@@ -2000,6 +2000,14 @@ function lpodar(){
   const fica=new Set(lmeus().map(x=>x.l)); if(LVIEW) fica.add(LVIEW);
   ks.filter(k=>!fica.has(k)).sort((a,b)=>(v[a].em||0)-(v[b].em||0)).slice(0,ks.length-12).forEach(k=>delete v[k]);
 }
+/* Total de laudos recebidos (o mesmo número do mapa), consultado no máximo a cada 2 minutos. */
+let LTOT=load("senge_lotes_total",null), LTOT_B=false;
+async function ltotal(){
+  if(LTOT_B || !ENVIO_ON || !navigator.onLine || (LTOT && Date.now()-LTOT.em<120000)) return;
+  LTOT_B=true;
+  try{ const r=await fetch(ENVIO.url+"?acao=pontos&t="+Date.now()).then(x=>x.json()); if(r&&r.ok){ LTOT={n:r.total,em:Date.now()}; store("senge_lotes_total",LTOT); if(!LBUSY) lpaint(); } }catch(e){}
+  finally{ LTOT_B=false; }
+}
 function lresumoTopo(){
   const box=$("#lotesBox"); if(!box) return; box.hidden=!ENVIO_ON;
   const m=lmeus(), el=$("#lotesResumo");
@@ -2046,7 +2054,8 @@ function lpaint(busy){
       <div class="acts"><button class="btn pri" data-pegar="${esc(x.l)}"${off?" disabled":""}>Pegar este lote</button><button class="btn sec2" data-ver="${esc(x.l)}"${off&&!(LDATA.vistos&&LDATA.vistos[x.l])?" disabled":""}>Ver endereços</button></div></div>`).join("")
     : `<p class="hint2">Não há lotes livres nesta região.</p>`;
   const tot=LDATA.lotes.reduce((a,x)=>(a[0]+=x.n,a[1]+=x.fe,a),[0,0]);
-  h+=`<p class="hint2" style="margin-top:18px">Situação geral: ${tot[1]} de ${tot[0]} endereços concluídos · atualizado em ${ldt(LDATA.em)}.</p>`;
+  ltotal();
+  h+=`<div class="pista" style="margin-top:18px"><b>Situação geral</b><br>${LTOT?`<b>${LTOT.n}</b> laudos recebidos pela coordenação, em todos os endereços.<br>`:""}<b>${tot[1]}</b> de ${tot[0]} endereços da lista da Defesa Civil já concluídos.<br><span class="hint2">Muitos laudos são de casas que não estão na lista (vizinhas, sem número ou fora dos lotes); por isso os dois números são diferentes. Atualizado em ${ldt(LDATA.em)}.</span></div>`;
   B.innerHTML=h; lbindEq();
   $("#lpReg").onchange=e=>{ LREG=e.target.value; lpaint(); };
   $$("[data-pegar]",B).forEach(b=>b.onclick=()=>lpegar(b.dataset.pegar));
