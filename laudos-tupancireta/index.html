@@ -2081,7 +2081,7 @@ function lviewHtml(v){
     } else if(meu && (i.s==="não vistoriado"||i.s==="já vistoriado")) a+=`<button class="btn sec2" data-reabrir="${esc(i.c)}">Reabrir</button>`;
     let pista="";
     if(i.pl && meu && i.s==="atribuído" && !fl && !(nao[i.c]===i.pl.id))
-      pista=`<div class="pista">⚠️ Pode já ter laudo: a ${i.pl.d} m deste ponto foi enviado um laudo de <b>${esc(i.pl.e||"endereço não informado")}</b>${i.pl.h?` (${esc(i.pl.h)}`:" ("}${i.pl.dt?`, ${esc(i.pl.dt)}`:""}). Confira no local se é o mesmo imóvel.
+      pista=`<div class="pista">⚠️ Pode já ter laudo: ${i.pl.t?"já foi enviado um laudo com a mesma rua e número parecido"+(i.pl.d!=null?`, a ${i.pl.d} m deste ponto`:"")+":":`a ${i.pl.d} m deste ponto foi enviado um laudo de`} <b>${esc(i.pl.e||"endereço não informado")}</b>${i.pl.h?` (${esc(i.pl.h)}`:" ("}${i.pl.dt?`, ${esc(i.pl.dt)}`:""}). Confira no local se é o mesmo imóvel.
         <div class="acts"><button class="btn sec2" data-ja="${esc(i.c)}" data-id="${esc(i.pl.id)}">É este imóvel: já tem laudo</button><button class="btn sec2" data-naoe="${esc(i.c)}" data-id="${esc(i.pl.id)}">Não é este imóvel</button></div></div>`;
     const quem=i.q&&!meu&&i.s==="atribuído"?` · com a ${esc(i.q)}`:"";
     return `<div class="lend ${st[1]==="ok"?"fe":st[1]==="no"?"no":""}"><div class="t" style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><span class="e">${nr>=0?`<span class="lnum">${nr+1}</span>`:""}${esc(i.e||"(sem endereço)")}</span><span>${i.p?`<span class="chip pr">${esc(i.p.toLowerCase())}</span> `:""}<span class="chip ${st[1]}">${st[0]}</span></span></div>
