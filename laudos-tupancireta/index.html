@@ -126,7 +126,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--teal);box-shadow:0 0 
 .loc{border:1px solid var(--line);background:#f7f9f9;padding:12px 14px;margin-top:10px}
 .loc-h{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 .loc-h .hint{flex:1;min-width:220px;font-size:13.5px}
-#map{height:260px;margin-top:12px;border:1px solid var(--line)}
+#map{position:relative;z-index:0;isolation:isolate;height:260px;margin-top:12px;border:1px solid var(--line)}
 .loc-s{margin-top:8px;font-size:14px}
 .loc-s b{color:var(--teal)}
 .loc-s.warn{color:#8a3d0b}
@@ -316,6 +316,7 @@ td.ck input{width:18px;height:18px;cursor:pointer}
       <div class="loc">
         <div class="loc-h">
           <button class="btn pri" type="button" id="btnGeo">Registrar localização do imóvel</button>
+          <button class="btn sec2 sm" type="button" id="btnMarcar">Marcar no mapa (sem estar no local)</button>
           <span class="hint" id="geoHint">Realize o registro em frente ao imóvel, com a localização do aparelho ativada. As coordenadas, o endereço e o bairro são preenchidos automaticamente.</span>
         </div>
         <div id="map" hidden></div>
@@ -839,6 +840,7 @@ function bind(){
   });
   $$("[data-regen]").forEach(b=>b.addEventListener("click",()=>{ const k=b.dataset.regen; $("#"+k).dataset.auto="1"; S._auto[k]=true; changed(); }));
   $("#btnGeo").addEventListener("click",useGeo);
+  $("#btnMarcar").addEventListener("click",marcarNoMapa);
   $("#inCam").addEventListener("change",e=>{ addFiles(e.target.files,true); e.target.value=""; });
   $("#inFiles").addEventListener("change",e=>{ addFiles(e.target.files); e.target.value=""; });
   $("#btnPdf").addEventListener("click",()=>generate("pdf"));
@@ -885,10 +887,26 @@ async function useGeo(){
   setGeoStatus("Captando o sinal de GPS. Aguarde alguns segundos em frente ao imóvel.");
   try{
     const f=await getBestFix(); LAST_FIX=f;
+    const pc=parseCoord(S.coord), d=pc?ldist(pc,[f.lat,f.lon]):0;
+    if(pc && d>250 && !(await confirmaLonge(d))){ setGeoStatus("Mantido o ponto já marcado. Para ajustar, toque sobre o imóvel no mapa."); return; }
     setCoord(f.lat,f.lon,"gps",f.acc);
     await fillAddress(f.lat,f.lon);
   }catch(e){ setGeoStatus(geoErrMsg(e),true); toast(geoErrMsg(e),true); }
   finally{ btn.disabled=false; btn.innerHTML= S.coord ? "Registrar novamente" : old; }
+}
+function confirmaLonge(d){
+  return new Promise(res=>{
+    const km=d>=1000?`${(d/1000).toFixed(1).replace(".",",")} km`:`${Math.round(d/10)*10} m`;
+    modal(`<h3>Você está longe deste imóvel?</h3><p>A sua posição atual fica a cerca de <b>${km}</b> do ponto já marcado para este laudo${S.loteEnd||S.codEnd?" (endereço do lote)":""}.</p><p>Se você está lançando o laudo depois da vistoria, <b>mantenha o ponto atual</b>: a localização do celular agora não é a do imóvel.</p><div class="acts"><button class="btn sec2" id="mLongeUsar">Usar minha posição atual</button><button class="btn pri" id="mLongeManter">Manter o ponto atual</button></div>`);
+    $("#mLongeManter").onclick=()=>{ closeModal(); res(false); };
+    $("#mLongeUsar").onclick=()=>{ closeModal(); res(true); };
+  });
+}
+function marcarNoMapa(){
+  const pc=parseCoord(S.coord);
+  const go=()=>{ if(!window.L){ setTimeout(go,300); return; } showMap(pc?pc[0]:-29.0806,pc?pc[1]:-53.8358); if(!pc) MAP.setZoom(15); $("#map").scrollIntoView({block:"center",behavior:"smooth"}); };
+  go();
+  setGeoStatus(pc?"Confira o ponto. Para corrigir, toque sobre o imóvel no mapa ou arraste o marcador.":"<b>Toque sobre o imóvel no mapa</b> para marcar a localização. Use o zoom e a vista de satélite para encontrar a casa. O ponto só é registrado depois do toque.");
 }
 function setGeoStatus(html,warn){ const el=$("#geoStatus"); el.hidden=false; el.innerHTML=html; el.classList.toggle("warn",!!warn); }
 function setCoord(lat,lon,src,acc){
@@ -1564,15 +1582,28 @@ async function importBackup(file){
   try{
     const j=JSON.parse(await file.text());
     if(j.app!=="laudos-uh-senge"||!Array.isArray(j.laudos)) throw new Error("fmt");
-    let n=0, sk=0;
+    let n=0, sk=0, rec=0;
+    const casa=s=>`${((s&&s.famNome)||"").trim().toLowerCase()}|${((s&&s.end)||"").trim().toLowerCase()}`;
     for(const r of j.laudos){
       const ex=INDEX.find(x=>x.id===r.id);
-      if(ex && ex.updated>=r.meta.updated){ sk++; continue; }
+      if(ex){
+        const atual=await IDB.get("laudo:"+r.id);
+        if(atual && atual.S && r.S && casa(atual.S)!==casa(r.S) && hasContent(r.S,r.PHOTOS)){
+          // outra casa gravada com o mesmo código (laudo escrito por cima): recupera como laudo separado
+          if(INDEX.some(x=>x.recDe===r.id && casa({famNome:x.familia,end:x.endereco})===casa(r.S))){ sk++; continue; }
+          const id=newId();
+          await IDB.set("laudo:"+id,{id,S:r.S,PHOTOS:r.PHOTOS||[]});
+          INDEX.push({...r.meta,id,recDe:r.id,status:"rascunho",arquivo:"",emitido:"",sync:"",syncEm:"",base:"",assinado:false,assEm:"",assArquivo:"",assSync:"",pcEm:"",updated:new Date().toISOString()});
+          rec++; continue;
+        }
+        if(ex.updated>=r.meta.updated){ sk++; continue; }
+      }
       await IDB.set("laudo:"+r.id,{id:r.id,S:r.S,PHOTOS:r.PHOTOS});
       if(ex) Object.assign(ex,r.meta); else INDEX.push(r.meta); n++;
     }
     INDEX.sort((a,b)=>b.updated.localeCompare(a.updated)); await IDB.set("index",INDEX); renderList();
-    toast(n?`${n} ${n>1?"laudos restaurados":"laudo restaurado"}${sk?` · ${sk} já estavam atualizados`:""}.`:"Todos os laudos da cópia já estavam neste aparelho.");
+    if(rec) modal(`<h3>${rec} ${rec>1?"laudos recuperados":"laudo recuperado"}</h3><p>A cópia tinha ${rec>1?"laudos de outras casas que tinham":"um laudo de outra casa que tinha"} sido ${rec>1?"escritos":"escrito"} por cima. ${rec>1?"Eles voltaram":"Ele voltou"} para <b>Meus laudos</b> como ${rec>1?"laudos separados":"laudo separado"}.</p><p>Abra ${rec>1?"cada um":"o laudo"}, confira os dados e toque em <b>Gerar PDF</b> para enviar à coordenação.</p><div class="acts"><button class="btn pri" data-close>Entendi</button></div>`);
+    else toast(n?`${n} ${n>1?"laudos restaurados":"laudo restaurado"}${sk?` · ${sk} já estavam atualizados`:""}.`:"Todos os laudos da cópia já estavam neste aparelho.");
     $("#secHist").open=true;
   }catch(e){ toast("Arquivo inválido: escolha uma cópia de segurança gerada por este site (.json).",true); }
 }
