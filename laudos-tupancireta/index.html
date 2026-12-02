@@ -229,6 +229,8 @@ footer button{background:none;border:0;padding:0;color:var(--muted);text-decorat
 .selbar .btn.link{padding:0;font-size:14px}
 .selacts{display:flex;gap:8px;flex-wrap:wrap}
 td.ck,th.ck{width:30px;text-align:center}
+.ck.semnum{padding:6px 2px 0;font-size:14px}
+#num:disabled{background:#f1f1f1;color:#999}
 td.ck input{width:18px;height:18px;cursor:pointer}
 </style>
 </head>
@@ -337,7 +339,10 @@ td.ck input{width:18px;height:18px;cursor:pointer}
             <div class="f s4"><label class="l" for="pcd">Pessoas com deficiência (PCD)</label><input type="number" id="pcd" data-k="pcd" min="0" inputmode="numeric" placeholder="0"></div>
             <span class="hint" style="grid-column:1/-1">Informe a quantidade de cada grupo presente na residência (deixe em branco ou 0 se não houver).</span>
           </div></div>
-        <div class="f s8"><label class="l" for="end">Endereço completo <span class="req">*</span></label><input type="text" id="end" data-k="end"></div>
+        <div class="f s8"><label class="l" for="rua">Logradouro (rua, avenida ou estrada) <span class="req">*</span></label><input type="text" id="rua" data-k="rua" placeholder="Ex.: Rua Gaspar Silveira Martins"></div>
+        <div class="f s4"><label class="l" for="num">Número <span class="req">*</span></label><input type="text" id="num" data-k="num" inputmode="numeric" autocomplete="off" placeholder="Ex.: 170">
+          <label class="ck semnum"><input type="checkbox" id="semNum"><span>Sem número</span></label></div>
+        <div class="f s8"><label class="l" for="compl">Complemento <span class="opt">(opcional)</span></label><input type="text" id="compl" data-k="compl" placeholder="Ex.: fundos, casa 2, perto do nº 45"></div>
         <div class="f s4"><label class="l" for="bairro">Bairro/localidade <span class="req">*</span></label><input type="text" id="bairro" data-k="bairro"></div>
         <div class="q"><span class="l">Localização <span class="req">*</span></span><div class="checks two" data-radio="area"></div></div>
         <div class="q"><span class="l">Tipo construtivo <span class="req">*</span></span><div class="checks" data-radio="tipo"></div>
@@ -550,7 +555,7 @@ function cpfMask(v){ const d=v.replace(/\D/g,"").slice(0,11); return d.replace(/
 const DEFAULTS = {
   mun:"Tupanciretã", uf:"RS", evento:"tornado", eventoOutro:"", cobrade:"1.3.2.1.1", dtOcorr:"2026-11-20", hrEvento:"madrugada", dtLaudo:"",
   descEvento:"", rtNome:"", rtProf:"", rtProfOutro:"", rtReg:"", rtTel:"", rtCargo:"Profissional voluntário(a)", rtOrgao:"SENGE-RS – Programa SENGE Solidário",
-  famNome:"", cpf:"", famTel:"", vuln:"", criancas:"", idosos:"", pcd:"", evacuar:"", end:"", bairro:"", coord:"", area:"", tipo:"", tipoOutro:"", moradores:"",
+  famNome:"", cpf:"", famTel:"", vuln:"", criancas:"", idosos:"", pcd:"", evacuar:"", end:"", rua:"", num:"", compl:"", semNum:false, bairro:"", coord:"", area:"", tipo:"", tipoOutro:"", moradores:"",
   danos:[], danosOutro:"", cobTipo:"", cobPct:"", madeir:"", obsDanos:"", descDanos:"",
   energia:"", hab:"", avalTec:"", imp:[], impOutro:"", impDesc:"", med:[], medOutro:"", medDesc:"",
   areaDano:"", custoUnit:"", outrosValor:"", valor:"", metod:"", conclusao:"", localData:"",
@@ -769,8 +774,26 @@ function buildOpts(){
 const PROFS=["Engenheiro(a) Civil","Arquiteto(a) e Urbanista","Engenheiro(a) Civil e de Segurança do Trabalho","Engenheiro(a) Eletricista","Engenheiro(a) Mecânico(a)"];
 const ORGAO="SENGE-RS – Programa SENGE Solidário";
 function prof(){ return S.rtProf==="__outra" ? (S.rtProfOutro||"").trim() : (S.rtProf||""); }
+/* Endereço: logradouro, número (obrigatório ou "sem número") e complemento; S.end guarda o endereço completo montado */
+function splitEnd(end){
+  let e=String(end||"").trim(); const o={rua:"",num:"",compl:"",semNum:false};
+  if(!e) return o;
+  if(/(^|[\s,])s\s*\/\s*n[º°o]?(?=$|[\s,.;·)])|(^|[\s,])sn(?=$|[\s,.;·)])|sem\s+n[úu]mero/i.test(e)){ o.semNum=true; e=e.replace(/,?\s*(s\s*\/\s*n[º°o]?|sn|sem\s+n[úu]mero)(?=$|[\s,.;·)])/i,""); }
+  e=e.replace(/n[º°o]\.?\s*_+\s*(?=\d)/i,"nº ").replace(/,?\s*n[º°o]\.?\s*_*\s*$/i,"").replace(/,?\s*n[º°o]\.?\s*_+/i,"").trim();
+  const FIM="(?=$|[\\s,;·(]|\\s*[-–]\\s)";
+  const tenta=[new RegExp("^(.*),\\s*(?:n[º°o]\\.?\\s*)?(\\d{1,5}[A-Za-z]?)"+FIM+"(.*)$"), new RegExp("^(.*?)[,\\s]*n[º°o]\\.?\\s*(\\d{1,5}[A-Za-z]?)"+FIM+"(.*)$","i"), new RegExp("^(.*?)\\s+(\\d{1,5}[A-Za-z]?)"+FIM+"(.*)$")];
+  for(const re of tenta){ const m=re.exec(e); if(m && m[1].trim() && !/\bkm\.?$/i.test(m[1].trim())){ o.rua=m[1].trim().replace(/,$/,""); o.num=m[2]; o.compl=m[3].replace(/^[\s,;·\-–]+/,"").trim(); return o; } }
+  o.rua=e.replace(/,\s*$/,"").trim();
+  return o;
+}
+function composeEnd(s){
+  const r=String(s.rua||"").trim(); if(!r) return "";
+  const n=String(s.num||"").trim(), c=String(s.compl||"").trim();
+  return r+(s.semNum?", s/nº":n?", nº "+n:"")+(c?(c[0]==="("?" ":", ")+c:"");
+}
 function normalize(){
   S._auto=S._auto||{};
+  if(!String(S.rua||"").trim() && !String(S.num||"").trim() && !S.semNum && String(S.end||"").trim()) Object.assign(S,splitEnd(S.end));
   S.evento="tornado"; S.cobrade="1.3.2.1.1"; S.eventoOutro=""; S._auto.descEvento=true;
   S.rtOrgao=ORGAO;
   if(S.rtProf && S.rtProf!=="__outra" && !PROFS.includes(S.rtProf)){ S.rtProfOutro=S.rtProf; S.rtProf="__outra"; }
@@ -782,6 +805,7 @@ function toUI(){
   $$("[data-k]").forEach(el=>{ const k=el.dataset.k; el.value=S[k]??""; if(AUTO_KEYS.includes(k)) el.dataset.auto=(S._auto[k]===false)?"0":"1"; });
   $$('input[type=radio]').forEach(r=>{ r.checked=S[r.name]===r.value; });
   $$('input[type=checkbox]').forEach(c=>{ c.checked=(S[c.name]||[]).includes(c.value); });
+  $("#semNum").checked=!!S.semNum;
   syncVisibility(); if(typeof renderLoteTag==="function") renderLoteTag();
 }
 
@@ -789,6 +813,7 @@ function syncVisibility(){
   $("#eventoOutroWrap").hidden=S.evento!=="outro";
   $("#rtProfOutroWrap").hidden=S.rtProf!=="__outra";
   $("#tipoOutro").hidden=S.tipo!=="outro";
+  $("#num").disabled=!!S.semNum;
   $("#vulnQtd").hidden=S.vuln!=="sim";
   $("#danosOutro").hidden=!has("outros");
   $("#impOutro").hidden=!S.imp.includes("outros");
@@ -809,7 +834,7 @@ function refreshAuto(){
 const REQ={
   A:[["mun","Município"],["uf","UF"],["dtLaudo","Data e hora da elaboração"]],
   B:[["rtNome","Nome do responsável técnico"],["rtProf","Profissão"],["rtReg","Registro de classe"],["rtTel","Telefone para contato"]],
-  C:[["famNome","Nome do responsável/família"],["end","Endereço"],["bairro","Bairro/localidade"],["area","Localização (urbana ou rural)"],["tipo","Tipo construtivo"],["vuln","Crianças, idosos ou PCD na residência (e quantidades)"]],
+  C:[["famNome","Nome do responsável/família"],["rua","Logradouro (rua, avenida ou estrada)"],["num","Número do imóvel (ou marque “Sem número”)"],["bairro","Bairro/localidade"],["area","Localização (urbana ou rural)"],["tipo","Tipo construtivo"],["vuln","Crianças, idosos ou PCD na residência (e quantidades)"]],
   J:[["dtOcorr","Data da ocorrência"]],
   D:[["danos","Danos constatados"],["energia","Entrada de energia elétrica (poste/padrão)"]],
   F:[["hab","Condição de habitabilidade"],["evacuar","Precisa evacuar?"]],
@@ -818,7 +843,7 @@ const REQ={
   E:[["_fotos","Registro fotográfico"]],
   I:[["conclusao","Conclusão técnica"]]
 };
-function filled(k){ if(k==="_fotos") return PHOTOS.length>0; if(k==="vuln") return !!S.vuln && (S.vuln!=="sim" || ["criancas","idosos","pcd"].some(x=>(parseInt(S[x],10)||0)>0)); if(k==="rtProf") return prof()!==""; const v=S[k]; return Array.isArray(v)?v.length>0:String(v??"").trim()!==""; }
+function filled(k){ if(k==="_fotos") return PHOTOS.length>0; if(k==="num") return !!S.semNum || /\d/.test(String(S.num||"")); if(k==="vuln") return !!S.vuln && (S.vuln!=="sim" || ["criancas","idosos","pcd"].some(x=>(parseInt(S[x],10)||0)>0)); if(k==="rtProf") return prof()!==""; const v=S[k]; return Array.isArray(v)?v.length>0:String(v??"").trim()!==""; }
 function missing(){ const out=[]; for(const sec in REQ) for(const [k,l] of REQ[sec]) if(!filled(k)) out.push([sec,k,l]); return out; }
 function updateStatus(){
   let tot=0;
@@ -850,7 +875,7 @@ function bind(){
     if(k==="uf") el.value=el.value.toUpperCase();
     S[k]=el.value;
     if(k==="dtLaudo") S._dtManual=true;
-    if(k==="end") S._endAuto=false; if(k==="bairro") S._bairroAuto=false;
+    if(k==="rua"||k==="num"||k==="compl"){ S._endAuto=false; S.end=composeEnd(S); } if(k==="num" && el.value.trim() && S.semNum){ S.semNum=false; $("#semNum").checked=false; } if(k==="bairro") S._bairroAuto=false;
     if(k==="coord"){ const c=parseCoord(el.value); if(c){ S.coordSrc="manual"; showMap(c[0],c[1]); prefetchMapa(); } }
     if(AUTO_KEYS.includes(k)){ const empty=!el.value.trim(); el.dataset.auto=empty?"1":"0"; S._auto[k]=empty; }
     if(k==="evento") setEventoCobrade();
@@ -858,6 +883,7 @@ function bind(){
   });
   document.addEventListener("change",e=>{
     const el=e.target;
+    if(el.id==="semNum"){ S.semNum=el.checked; if(el.checked){ S.num=""; $("#num").value=""; } S._endAuto=false; S.end=composeEnd(S); changed(); return; }
     if(el.type==="radio"){ S[el.name]=el.value; changed(); }
     else if(el.type==="checkbox" && ["danos","imp","med"].includes(el.name)){ S[el.name]=$$(`input[name="${el.name}"]:checked`).map(c=>c.value); changed(); }
     else if(el.tagName==="SELECT" && el.dataset.k){ S[el.dataset.k]=el.value; if(el.dataset.k==="evento") setEventoCobrade(); changed(); }
@@ -970,9 +996,9 @@ async function fillAddress(lat,lon,quiet){
     const num=a.house_number||"";
     const bai=a.suburb||a.neighbourhood||a.quarter||a.city_district||a.village||a.hamlet||"";
     const filled=[];
-    if(rua && (!S.end.trim() || S._endAuto)){ S.end=num?`${rua}, ${num}`:`${rua}, nº ___`; S._endAuto=true; $("#end").value=S.end; filled.push("endereço"); }
+    if(rua && (!String(S.rua||"").trim() || S._endAuto)){ S.rua=rua; S.num=num; S.semNum=false; S._endAuto=true; S.end=composeEnd(S); $("#rua").value=S.rua; $("#num").value=S.num; $("#semNum").checked=false; filled.push("endereço"); }
     if(bai && (!S.bairro.trim() || S._bairroAuto)){ S.bairro=bai; S._bairroAuto=true; $("#bairro").value=S.bairro; filled.push("bairro"); }
-    if(filled.length){ changed(); if(!quiet) toast(`Preenchidos: ${filled.join(" e ")}. Confira o número do imóvel.`); }
+    if(filled.length){ changed(); if(!quiet) toast(`Preenchidos: ${filled.join(" e ")}. ${S.num?"Confira o número do imóvel.":"Informe o número do imóvel."}`); }
     PENDING_ADDR=null;
   }catch(e){ PENDING_ADDR=[lat,lon,quiet]; }
 }
@@ -2256,7 +2282,9 @@ async function lfazer(c,forcar){
   if(navigator.onLine && ENVIO_ON) lpost({acao:"end_iniciar",codigo:c}).catch(()=>{});
   if(hasContent(S,PHOTOS)) await newLaudo(true);
   const bai=String(i.b||"").replace(/^(do|da|de|dos|das)\s+/i,"");
-  S.end=i.e.replace(/\s*\(perto do nº\s*(\d+)\)/i,", nº $1 (aprox.)"); S._endAuto=false;
+  { const pt=/\s*\(perto do nº\s*(\d+)\)/i.exec(i.e||""); const sp=splitEnd(pt?i.e.replace(pt[0],""):i.e);
+    if(pt){ sp.num=""; sp.compl=[sp.compl,`perto do nº ${pt[1]}`].filter(Boolean).join(", "); }
+    sp.semNum=false; Object.assign(S,sp); S.end=composeEnd(S); S._endAuto=false; }
   S.bairro=bai; S._bairroAuto=false;
   if(i.la!=null) S.coord=`${Number(i.la).toFixed(6)}, ${Number(i.lo).toFixed(6)}`;
   S.codEnd=i.c; S.loteEnd=v.l;
@@ -2287,7 +2315,7 @@ function guardEmitido(ev){
   return true;
 }
 function initGuard(){
-  ["famNome","cpf","famTel","end","bairro","coord","moradores"].forEach(id=>{ const el=$("#"+id); if(el) el.addEventListener("focus",guardEmitido,true); });
+  ["famNome","cpf","famTel","rua","num","compl","semNum","bairro","coord","moradores"].forEach(id=>{ const el=$("#"+id); if(el) el.addEventListener("focus",guardEmitido,true); });
   ["btnGeo"].forEach(id=>{ const el=$("#"+id); if(el) el.addEventListener("click",guardEmitido,true); });
   ["inCam","inFiles"].forEach(id=>{ const el=$("#"+id); if(el) el.addEventListener("click",guardEmitido,true); });
 }
