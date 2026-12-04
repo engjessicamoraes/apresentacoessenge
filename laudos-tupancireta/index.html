@@ -1465,12 +1465,11 @@ async function saveFile(blob, filename){
 
 function waitLib(test, ms=15000){ return new Promise((res,rej)=>{ const t0=Date.now(); (function chk(){ if(test()) return res(); if(Date.now()-t0>ms) return rej(new Error("lib")); setTimeout(chk,150); })(); }); }
 
-async function generate(kind, force=false){
+async function generate(kind){
   refreshAuto();
   const miss=missing();
-  if(miss.length && !force){
-    modal(`<h3>Itens pendentes</h3><p>Os campos abaixo ainda não foram preenchidos. Você pode completá-los ou gerar o laudo assim mesmo, com os campos em branco indicados por “—”.</p><ul>${miss.map(m=>`<li>${esc(m[2])}</li>`).join("")}</ul><div class="acts"><button class="btn sec2" data-close id="mFix">Completar agora</button><button class="btn org" id="mGo">Gerar assim mesmo</button></div>`);
-    $("#mGo").onclick=()=>{ closeModal(); generate(kind,true); };
+  if(miss.length){
+    modal(`<h3>Preencha os itens pendentes</h3><p>O laudo só pode ser gerado com todos os itens obrigatórios preenchidos. Faltam:</p><ul>${miss.map(m=>`<li>${esc(m[2])}</li>`).join("")}</ul><p class="hint2">Se alguma informação não puder ser obtida no local (por exemplo, o morador não estava), escreva “Não informado” no campo.</p><div class="acts"><button class="btn pri" id="mFix">Completar agora</button></div>`);
     $("#mFix").onclick=()=>{ closeModal(); const sec=miss[0][0]; const det=$("#sec"+sec); if(det){ det.open=true; det.scrollIntoView({behavior:"smooth",block:"start"}); } };
     return;
   }
