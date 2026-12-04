@@ -10,7 +10,7 @@
 <meta property="og:locale" content="pt_BR">
 <meta property="og:site_name" content="SENGE-RS · Programa SENGE Solidário">
 <meta property="og:title" content="Mapa dos imóveis vistoriados · Tupanciretã/RS">
-<meta property="og:description" content="Laudos de unidades habitacionais por situação de habitabilidade. Localização aproximada, sem dados pessoais.">
+<meta property="og:description" content="Laudos de unidades habitacionais por situação de habitabilidade. Endereço do imóvel, sem nomes nem dados pessoais.">
 <meta property="og:url" content="https://engjessicamoraes.github.io/apresentacoessenge/laudos-tupancireta/mapa.html">
 <meta property="og:image" content="https://engjessicamoraes.github.io/apresentacoessenge/laudos-tupancireta/og.jpg">
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
@@ -114,7 +114,7 @@ button.lnk{background:none;border:0;padding:0;font:inherit;color:var(--teal);tex
   <div class="card"><div class="stats" id="stats"></div></div>
   <div class="card">
     <div id="map"></div>
-    <p class="note">Cada ponto representa um imóvel com laudo enviado à coordenação, na cor da avaliação de habitabilidade. Toque nos indicadores acima para exibir ou ocultar cada situação. Para preservar as famílias, a localização é aproximada (cerca de 100 m) e nenhum dado pessoal é exibido. <span id="semc"></span></p>
+    <p class="note">Cada ponto representa um imóvel com laudo enviado à coordenação, na cor da avaliação de habitabilidade. Toque nos indicadores acima para exibir ou ocultar cada situação. Ao tocar no ponto aparece o endereço do imóvel. Para preservar as famílias, a posição do ponto no mapa é aproximada (cerca de 100 m) e nenhum nome ou dado pessoal é exibido. <span id="semc"></span></p>
   </div>
   <div class="card" id="postes">
     <h2>Postes e padrões de energia</h2>
@@ -161,7 +161,7 @@ function draw() {
     const ll = [p.lat + r * Math.sin(ang), p.lng + r * Math.cos(ang)];
     const c = cat(p.hab);
     L.circleMarker(ll, { radius: 8, color: "#fff", weight: 1.5, fillColor: COR[c], fillOpacity: .92 })
-      .bindPopup(`<b>${esc(c)}</b><br>${p.bairro ? "Bairro: " + esc(p.bairro) + "<br>" : ""}${p.tipo ? "Tipo construtivo: " + esc(p.tipo) + "<br>" : ""}${p.danos ? "Danos: " + esc(p.danos) + "<br>" : ""}${p.energia ? "Entrada de energia: " + esc(p.energia) + "<br>" : ""}${p.data ? "Laudo recebido em " + esc(p.data) : ""}`)
+      .bindPopup(`<b>${esc(c)}</b><br>${p.end ? "Endereço: " + esc(p.end) + "<br>" : ""}${p.bairro ? "Bairro: " + esc(p.bairro) + "<br>" : ""}${p.tipo ? "Tipo construtivo: " + esc(p.tipo) + "<br>" : ""}${p.danos ? "Danos: " + esc(p.danos) + "<br>" : ""}${p.energia ? "Entrada de energia: " + esc(p.energia) + "<br>" : ""}${p.data ? "Laudo recebido em " + esc(p.data) : ""}`)
       .addTo(layer);
   });
   if (!fitted && vis.length) { const perto = vis.filter(p => Math.abs(p.lat + 29.08) < 0.25 && Math.abs(p.lng + 53.84) < 0.3); map.fitBounds(L.latLngBounds((perto.length ? perto : vis).map(p => [p.lat, p.lng])).pad(0.2), { maxZoom: 16 }); fitted = true; }
