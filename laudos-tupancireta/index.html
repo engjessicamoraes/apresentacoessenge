@@ -869,18 +869,33 @@ function changed(){ refreshAuto(); syncVisibility(); updateStatus(); persist(); 
 /* Aviso de laudo já enviado para o mesmo endereço ou para o mesmo ponto (não bloqueia) */
 let EX_T=null, EX_K="";
 function agendaExiste(){ clearTimeout(EX_T); EX_T=setTimeout(verExiste,900); }
-async function verExiste(){
-  const box=$("#jaLaudo"); if(!box) return;
+let EX_IT=[];
+function exKey(){
   const num=(String(S.num||"").match(/\d+/)||[""])[0], pc=parseCoord(S.coord);
   const temEnd=String(S.rua||"").trim().length>=4 && !!num;
-  if(!ENVIO_ON || !navigator.onLine || (!temEnd && !pc)){ if(!temEnd && !pc){ box.hidden=true; EX_K=""; } return; }
+  if(!temEnd && !pc) return "";
   const q=new URLSearchParams({acao:"existe",id:CUR||"",rua:temEnd?S.rua:"",num:temEnd?num:""});
   if(pc){ q.set("lat",pc[0].toFixed(6)); q.set("lng",pc[1].toFixed(6)); }
-  const k=q.toString(); if(k===EX_K) return; EX_K=k;
+  return q.toString();
+}
+/* consulta na hora de gerar: usa a última resposta ou pergunta de novo (até 6 s); sem internet, segue sem aviso */
+async function existeAgora(){
+  const k=exKey(); if(!k || !ENVIO_ON || !navigator.onLine) return [];
+  if(k===EX_K && EX_OK===k) return EX_IT;
+  const ac=new AbortController(), t=setTimeout(()=>ac.abort(),6000);
+  try{ const r=await fetch(ENVIO.url+"?"+k,{signal:ac.signal}).then(x=>x.json()); return (r&&r.ok&&r.itens)||[]; }
+  catch(e){ return []; } finally{ clearTimeout(t); }
+}
+let EX_OK="";
+async function verExiste(){
+  const box=$("#jaLaudo"); if(!box) return;
+  const k0=exKey();
+  if(!ENVIO_ON || !navigator.onLine || !k0){ if(!k0){ box.hidden=true; EX_K=""; EX_IT=[]; } return; }
+  const k=k0; if(k===EX_K) return; EX_K=k;
   try{
     const r=await fetch(ENVIO.url+"?"+k).then(x=>x.json());
     if(k!==EX_K) return;
-    const it=(r&&r.ok&&r.itens)||[];
+    const it=(r&&r.ok&&r.itens)||[]; EX_IT=it; EX_OK=k;
     if(!it.length){ box.hidden=true; box.innerHTML=""; return; }
     box.innerHTML=`<b>⚠️ Este imóvel pode já ter laudo.</b> ${it.length>1?"Foram encontrados estes laudos":"Foi encontrado este laudo"} ${it[0].por==="endereco"?"com a mesma rua e o mesmo número":"no mesmo ponto do mapa"}:<ul style="margin:6px 0 6px 18px;padding:0">${it.map(x=>`<li>${esc(x.end||"endereço não informado")}${x.d!=null&&x.por!=="endereco"?` (a ${x.d} m)`:""} · <b>${esc(x.hab||"sem classificação")}</b>${x.data?" · recebido em "+esc(x.data):""}${x.rt?" · "+esc(x.rt):""}</li>`).join("")}</ul>Confira no local se é o mesmo imóvel. Se for outra casa no mesmo terreno (fundos, casa 2) ou uma nova vistoria, pode continuar normalmente e indique isso no complemento.`;
     box.hidden=false;
@@ -1494,6 +1509,18 @@ async function generate(kind){
     $("#mFix").onclick=()=>{ closeModal(); const sec=miss[0][0]; const det=$("#sec"+sec); if(det){ det.open=true; det.scrollIntoView({behavior:"smooth",block:"start"}); } };
     return;
   }
+  const dk=exKey();
+  if(dk && S._dupK!==dk){
+    const it=await existeAgora();
+    if(it.length){
+      modal(`<h3>Este imóvel já tem laudo?</h3><p>${it.length>1?"Foram encontrados laudos":"Foi encontrado um laudo"} ${it[0].por==="endereco"?"com a mesma rua e o mesmo número":"no mesmo ponto do mapa"}:</p><ul>${it.map(x=>`<li>${esc(x.end||"endereço não informado")}${x.d!=null&&x.por!=="endereco"?` (a ${x.d} m)`:""} · <b>${esc(x.hab||"sem classificação")}</b>${x.data?" · "+esc(x.data):""}${x.rt?" · "+esc(x.rt):""}</li>`).join("")}</ul><p>Confira se é o mesmo imóvel antes de gerar um novo laudo.</p><div class="acts"><button class="btn sec2" id="mDupCanc">Cancelar</button><button class="btn sec2" id="mDupNova">Nova vistoria do mesmo imóvel</button><button class="btn pri" id="mDupOutro">É outro imóvel</button></div>`);
+      const seguir=resp=>{ S.dupResp=resp; S._dupK=dk; persist(); closeModal(); generate(kind); };
+      $("#mDupOutro").onclick=()=>seguir("outro");
+      $("#mDupNova").onclick=()=>seguir("nova");
+      $("#mDupCanc").onclick=()=>closeModal();
+      return;
+    }
+  }
   const btn=kind==="pdf"?$("#btnPdf"):$("#btnDocx"); const old=btn.innerHTML; btn.disabled=true; btn.innerHTML=`<span class="busy"></span> Gerando…`;
   try{
     if(kind==="pdf") await waitLib(()=>window.jspdf&&window.jspdf.jsPDF); else await waitLib(()=>window.docx&&window.docx.Packer);
@@ -1740,7 +1767,7 @@ function metaFor(s,ph){
 }
 async function enqueueSend(id,kind,blob,base){
   if(!ENVIO_ON) return;
-  const q={id,meta:metaFor(S,PHOTOS)};
+  const q={id,meta:metaFor(S,PHOTOS),dupResp:S.dupResp||""};
   // a cópia da coordenação é gerada direto em texto (base64); se a conversão do arquivo falhar, o arquivo é gerado de novo nesse formato
   const b64=k=>k==="pdf"?buildPdf("b64"):buildDocx("b64");
   try{ q[kind]=await blobToB64(blob); }catch(e){ q[kind]=await b64(kind); }
