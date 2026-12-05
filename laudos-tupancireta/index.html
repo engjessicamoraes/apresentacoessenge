@@ -342,6 +342,7 @@ td.ck input{width:18px;height:18px;cursor:pointer}
         <div class="f s8"><label class="l" for="rua">Logradouro (rua, avenida ou estrada) <span class="req">*</span></label><input type="text" id="rua" data-k="rua" placeholder="Ex.: Rua Gaspar Silveira Martins"></div>
         <div class="f s4"><label class="l" for="num">Número <span class="req">*</span></label><input type="text" id="num" data-k="num" inputmode="numeric" autocomplete="off" placeholder="Ex.: 170">
           <label class="ck semnum"><input type="checkbox" id="semNum"><span>Sem número</span></label></div>
+        <div id="jaLaudo" class="pista" hidden style="grid-column:1/-1"></div>
         <div class="f s8"><label class="l" for="compl">Complemento <span class="opt">(opcional)</span></label><input type="text" id="compl" data-k="compl" placeholder="Ex.: fundos, casa 2, perto do nº 45"></div>
         <div class="f s4"><label class="l" for="bairro">Bairro/localidade <span class="req">*</span></label><input type="text" id="bairro" data-k="bairro"></div>
         <div class="q"><span class="l">Localização <span class="req">*</span></span><div class="checks two" data-radio="area"></div></div>
@@ -864,7 +865,27 @@ function updateStatus(){
   } else { b.classList.remove("warn"); $("#pendTxt").textContent= tot ? `${tot} ${tot>1?"itens pendentes":"item pendente"}` : "Laudo completo"; }
 }
 
-function changed(){ refreshAuto(); syncVisibility(); updateStatus(); persist(); }
+function changed(){ refreshAuto(); syncVisibility(); updateStatus(); persist(); agendaExiste(); }
+/* Aviso de laudo já enviado para o mesmo endereço ou para o mesmo ponto (não bloqueia) */
+let EX_T=null, EX_K="";
+function agendaExiste(){ clearTimeout(EX_T); EX_T=setTimeout(verExiste,900); }
+async function verExiste(){
+  const box=$("#jaLaudo"); if(!box) return;
+  const num=(String(S.num||"").match(/\d+/)||[""])[0], pc=parseCoord(S.coord);
+  const temEnd=String(S.rua||"").trim().length>=4 && !!num;
+  if(!ENVIO_ON || !navigator.onLine || (!temEnd && !pc)){ if(!temEnd && !pc){ box.hidden=true; EX_K=""; } return; }
+  const q=new URLSearchParams({acao:"existe",id:CUR||"",rua:temEnd?S.rua:"",num:temEnd?num:""});
+  if(pc){ q.set("lat",pc[0].toFixed(6)); q.set("lng",pc[1].toFixed(6)); }
+  const k=q.toString(); if(k===EX_K) return; EX_K=k;
+  try{
+    const r=await fetch(ENVIO.url+"?"+k).then(x=>x.json());
+    if(k!==EX_K) return;
+    const it=(r&&r.ok&&r.itens)||[];
+    if(!it.length){ box.hidden=true; box.innerHTML=""; return; }
+    box.innerHTML=`<b>⚠️ Este imóvel pode já ter laudo.</b> ${it.length>1?"Foram encontrados estes laudos":"Foi encontrado este laudo"} ${it[0].por==="endereco"?"com a mesma rua e o mesmo número":"no mesmo ponto do mapa"}:<ul style="margin:6px 0 6px 18px;padding:0">${it.map(x=>`<li>${esc(x.end||"endereço não informado")}${x.d!=null&&x.por!=="endereco"?` (a ${x.d} m)`:""} · <b>${esc(x.hab||"sem classificação")}</b>${x.data?" · recebido em "+esc(x.data):""}${x.rt?" · "+esc(x.rt):""}</li>`).join("")}</ul>Confira no local se é o mesmo imóvel. Se for outra casa no mesmo terreno (fundos, casa 2) ou uma nova vistoria, pode continuar normalmente e indique isso no complemento.`;
+    box.hidden=false;
+  }catch(e){ EX_K=""; }
+}
 
 function setEventoCobrade(){ const e=ev(); if(S.evento!=="outro"){ S.cobrade=e.cob; $("#cobrade").value=e.cob; } }
 function bind(){
