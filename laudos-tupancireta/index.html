@@ -294,7 +294,7 @@ td.ck input{width:18px;height:18px;cursor:pointer}
       <li>Gere o laudo em PDF e toque em <b>Assinar no gov.br</b>, que abre o Assinador do ITI (conta gov.br nível prata ou ouro). Depois de assinar e baixar o arquivo, volte a este site e toque em <b>Enviar PDF assinado</b>: o laudo assinado segue automaticamente para a coordenação, e o site reconhece cada laudo pelo nome do arquivo, inclusive quando vários são enviados de uma vez.</li>
     </ol>
   </section>
-  <div class="meta-line"><span id="saveState">Salvo neste aparelho</span><span id="bkState"></span><button type="button" id="btnList">Meus laudos (<span id="histCount">0</span>)</button><button type="button" id="btnNew2">Iniciar novo laudo</button><button type="button" id="btnLotes">📍 Lotes de vistoria</button><a href="mapa.html">Mapa dos imóveis vistoriados</a></div>
+  <div class="meta-line"><span id="saveState">Salvo neste aparelho</span><span id="bkState"></span><button type="button" id="btnList">Meus laudos (<span id="histCount">0</span>)</button><button type="button" id="btnNew2">Iniciar novo laudo</button><button type="button" id="btnLotes" hidden>📍 Lotes de vistoria</button><a href="mapa.html">Mapa dos imóveis vistoriados</a></div>
 
   <details class="sec" id="secA" open>
     <summary><h2>1. Identificação do município</h2><span class="st" data-st="A"></span></summary>
@@ -2293,7 +2293,7 @@ async function ltotal(){
   finally{ LTOT_B=false; }
 }
 function lresumoTopo(){
-  const box=$("#lotesBox"); if(!box) return; box.hidden=!ENVIO_ON;
+  const box=$("#lotesBox"); if(!box) return; box.hidden=true; /* lotes fora de uso: acesso só pelo link ?lotes */
   const m=lmeus(), el=$("#lotesResumo");
   if(m.length && leq()) el.innerHTML=`Equipe <b>${esc(leq())}</b>: ${m.length} ${m.length>1?"lotes":"lote"} em andamento (${m.map(x=>esc(x.l)).join(", ")}).`;
 }
@@ -2483,7 +2483,7 @@ function initGuard(){
 }
 function initLotes(){
   initGuard();
-  $("#btnLotes").hidden=!ENVIO_ON;
+  $("#btnLotes").hidden=true; /* lotes fora de uso */
   if(!ENVIO_ON){ return; }
   $("#btnLotes").onclick=abrirLotes; $("#btnLotes2").onclick=abrirLotes;
   $("#lpFechar").onclick=fecharLotes;
