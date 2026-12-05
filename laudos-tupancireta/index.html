@@ -1549,6 +1549,7 @@ async function openLaudo(id){
   toast(`Laudo aberto: ${S.famNome||"sem identificação"}.`);
 }
 function afterLoad(){
+  EX_K=""; agendaExiste();
   const pc=parseCoord(S.coord);
   if(pc){ const w=()=>window.L?showMap(pc[0],pc[1]):setTimeout(w,300); w(); $("#btnGeo").textContent="Registrar novamente"; }
   else { $("#map").hidden=true; $("#geoStatus").hidden=true; $("#btnGeo").textContent="Registrar localização do imóvel"; }
