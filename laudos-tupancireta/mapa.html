@@ -126,7 +126,7 @@ button.lnk{background:none;border:0;padding:0;font:inherit;color:var(--teal);tex
   <div class="card"><div class="stats" id="stats"></div></div>
   <div class="card">
     <div id="map"></div>
-    <p class="note">Cada ponto representa um imóvel com laudo enviado à coordenação, na cor da avaliação de habitabilidade. Toque nos indicadores acima para exibir ou ocultar cada situação. Ao tocar no ponto aparece o endereço do imóvel. Para preservar as famílias, a posição do ponto no mapa é aproximada (cerca de 100 m) e nenhum nome ou dado pessoal é exibido. Ao aproximar o mapa aparecem a imagem do drone feita após o tornado e o contorno das casas mapeadas pela CGDG/SEDEC, na cor da situação do telhado vista por inteligência artificial (classificação preliminar, sem validação em campo). <span id="semc"></span></p>
+    <p class="note">Cada ponto representa um imóvel com laudo enviado à coordenação, na cor da avaliação de habitabilidade. Toque nos indicadores acima para exibir ou ocultar cada situação. Ao tocar no ponto aparece o endereço do imóvel. Para preservar as famílias, a posição do ponto no mapa é aproximada (cerca de 100 m) e nenhum nome ou dado pessoal é exibido. O fundo é a imagem do drone feita após o tornado; ao aproximar o mapa aparece, em linha branca, o contorno das casas mapeadas pela CGDG/SEDEC. <span id="semc"></span></p>
   </div>
   <div class="card" id="postes">
     <h2>Postes e padrões de energia</h2>
@@ -174,23 +174,19 @@ map.createPane("casas").style.zIndex = 390;
 const CASA_CL = { destruida: ["Destruída", "#7f1d1d"], sem_cobertura: ["Sem cobertura", "#dc2626"], aberto_e_lona: ["Aberto e com lona", "#ea580c"], aberto: ["Aberto", "#f59e0b"],
   lona: ["Com lona", "#2563eb"], dano_leve: ["Dano leve provável", "#0d9488"], indicio_reparo: ["Indício a conferir", "#6b7280"], sem_dano_visivel: ["Sem dano visível", "#9ca3af"],
   indeterminado: ["Indeterminado", "#9ca3af"], fora_da_area_imageada: ["Fora do voo", "#9ca3af"] };
-const CASAS_ATING = ["destruida", "sem_cobertura", "aberto_e_lona", "aberto", "lona"];
 const casas = L.layerGroup();
 let CASAS_JOB = null;
-const casasLeg = L.control({ position: "bottomleft" });
-casasLeg.onAdd = () => { const d = L.DomUtil.create("div", "casas-leg");
-  d.innerHTML = `<details><summary>Casas (CGDG)</summary><b>Telhado (IA)</b>` + ["destruida", "sem_cobertura", "aberto_e_lona", "aberto", "lona", "dano_leve", "indicio_reparo"].map(k => `<span><i style="border-color:${CASA_CL[k][1]};${k === "indicio_reparo" ? "border-style:dashed" : `background:${CASA_CL[k][1]}55`}"></i>${CASA_CL[k][0]}</span>`).join("") + `<small>Aproxime o mapa para ver os contornos.</small></details>`;
-  L.DomEvent.disableClickPropagation(d); return d; };
-function casaEstilo(k) { const st = CASA_CL[k] || CASA_CL.indeterminado, forte = CASAS_ATING.includes(k);
-  return { pane: "casas", color: st[1], weight: forte ? 2 : 1, opacity: forte ? 0.95 : 0.6, fillColor: st[1], fillOpacity: forte ? 0.18 : 0.04, dashArray: k === "indicio_reparo" ? "4 3" : null }; }
+/* contornos neutros: a cor no mapa público é só a da habitabilidade (pontos) */
+let CASA_TRACO = "#ffffff";
+function casaEstilo() { return { pane: "casas", color: CASA_TRACO, weight: 1.2, opacity: 0.85, fill: true, fillOpacity: 0 }; }
 function carregarCasas() {
   if (CASAS_JOB) return;
   CASAS_JOB = fetch("edificacoes.json?v=4").then(r => r.json()).then(d => {
     const rend = L.canvas({ padding: 0.3, pane: "casas" }), cls = d.classes;
     const itens = d.f.map(([c, log, num, rings]) => { let a = 90, b = 180, e = -90, f = -180; rings.forEach(r => r.forEach(([x, y]) => { if (y < a) a = y; if (y > e) e = y; if (x < b) b = x; if (x > f) f = x; })); return { k: cls[c], log, num, rings, bb: [a, b, e, f], p: null }; });
     const fazer = it => { const st = CASA_CL[it.k] || CASA_CL.indeterminado, end = [it.log, it.num].filter(Boolean).join(", ");
-      return L.polygon(it.rings.map(r => r.map(([x, y]) => [y, x])), Object.assign({ renderer: rend }, casaEstilo(it.k)))
-        .bindPopup(`<b>${esc(st[0])}</b> <span style="color:#666">(telhado, IA)</span><br>${end ? esc(end) : "Endereço não informado na base"}<br><span style="font-size:11px;color:#666">Classificação preliminar (CGDG/SEDEC), sem validação em campo.</span>`, { maxWidth: 230, className: "casa-pop" }); };
+      return L.polygon(it.rings.map(r => r.map(([x, y]) => [y, x])), Object.assign({ renderer: rend }, casaEstilo()))
+        .bindPopup(`<b>${end ? esc(end) : "Endereço não informado na base"}</b><br>Telhado (IA): ${esc(st[0])}<br><span style="font-size:11px;color:#666">Edificação mapeada pela CGDG/SEDEC. Classificação preliminar, sem validação em campo.</span>`, { maxWidth: 230, className: "casa-pop" }); };
     const atualizar = () => { if (!casas._map) return;
       const z = map.getZoom(), B = map.getBounds().pad(0.4), s = B.getSouth(), w = B.getWest(), n = B.getNorth(), e = B.getEast();
       itens.forEach(it => { const ver = z >= 16 && it.bb[2] >= s && it.bb[0] <= n && it.bb[3] >= w && it.bb[1] <= e;
@@ -202,11 +198,13 @@ function carregarCasas() {
 // o arquivo das casas só é baixado quando alguém aproxima o mapa
 const pedirCasas = () => { if (casas._map && map.getZoom() >= 15) carregarCasas(); };
 map.on("zoomend", pedirCasas);
-casas.on("add", () => { casasLeg.addTo(map); pedirCasas(); });
-casas.on("remove", () => casasLeg.remove());
+casas.on("add", pedirCasas);
+map.on("baselayerchange", e => { CASA_TRACO = e.layer === ruas ? "#475569" : "#ffffff"; casas.eachLayer(l => l.setStyle(casaEstilo())); });
 L.control.layers({ "Drone (após o tornado)": drone, "Satélite (antes)": sat, "Mapa": ruas }, { "Casas (CGDG)": casas }, { collapsed: innerWidth < 700, position: "topright" }).addTo(map);
 casas.addTo(map);
 
+const raio = () => { const z = map.getZoom(); return z <= 14 ? 8 : z === 15 ? 7 : z === 16 ? 6 : 5; };
+map.on("zoomend", () => { if (layer) layer.eachLayer(l => l.setRadius && l.setRadius(raio())); });
 function draw() {
   if (layer) layer.remove();
   layer = L.layerGroup().addTo(map);
@@ -218,7 +216,7 @@ function draw() {
     const ang = n * 2.4, r = n > 1 ? 0.0007 * Math.sqrt(n - 1) : 0;
     const ll = [p.lat + r * Math.sin(ang), p.lng + r * Math.cos(ang)];
     const c = cat(p.hab);
-    L.circleMarker(ll, { radius: 8, color: "#fff", weight: 1.5, fillColor: COR[c], fillOpacity: .92 })
+    L.circleMarker(ll, { radius: raio(), color: "#fff", weight: 1.5, fillColor: COR[c], fillOpacity: .92 })
       .bindPopup(`<b>${esc(c)}</b><br>${p.end ? "Endereço: " + esc(p.end) + "<br>" : ""}${p.bairro ? "Bairro: " + esc(p.bairro) + "<br>" : ""}${p.tipo ? "Tipo construtivo: " + esc(p.tipo) + "<br>" : ""}${p.danos ? "Danos: " + esc(p.danos) + "<br>" : ""}${p.energia ? "Entrada de energia: " + esc(p.energia) + "<br>" : ""}${p.data ? "Laudo recebido em " + esc(p.data) : ""}`)
       .addTo(layer);
   });
