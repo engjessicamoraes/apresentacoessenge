@@ -126,7 +126,18 @@ input:focus,select:focus,textarea:focus{border-color:var(--teal);box-shadow:0 0 
 .loc{border:1px solid var(--line);background:#f7f9f9;padding:12px 14px;margin-top:10px}
 .loc-h{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 .loc-h .hint{flex:1;min-width:220px;font-size:13.5px}
-#map{position:relative;z-index:0;isolation:isolate;height:260px;margin-top:12px;border:1px solid var(--line)}
+#map{position:relative;z-index:0;isolation:isolate;height:340px;margin-top:12px;border:1px solid var(--line)}
+#map .leaflet-control-layers{font-size:12px;line-height:1.3}
+#map .leaflet-control-layers-expanded{padding:4px 7px}
+.casas-leg{background:#fff;padding:4px 7px;font-size:11px;line-height:1.35;border-radius:4px;box-shadow:0 1px 4px rgba(0,0,0,.3);max-width:150px}
+.casas-leg b{display:block;font-size:11.5px}
+.casas-leg summary{cursor:pointer;font-weight:600}
+#map .leaflet-control-attribution{font-size:9px;line-height:1.2;max-width:58%;white-space:normal}
+#map .leaflet-control-layers-toggle{background:#fff;width:34px;height:34px;display:flex;align-items:center;justify-content:center;text-decoration:none;color:#333;font-size:18px}
+#map .leaflet-control-layers-toggle::after{content:"\25A4"}
+.casa-pop .leaflet-popup-content{margin:8px 10px;font-size:12.5px;line-height:1.35}
+.casas-leg span{display:flex;align-items:center;gap:5px}
+.casas-leg i{display:inline-block;width:11px;height:9px;border:2px solid;flex:none}
 .loc-s{margin-top:8px;font-size:14px}
 .loc-s b{color:var(--teal)}
 .loc-s.warn{color:#8a3d0b}
@@ -1014,8 +1025,14 @@ function showMap(lat,lon){
   if(!MAP){
     MAP=L.map(box,{zoomControl:true,attributionControl:true}).setView([lat,lon],18);
     const ruas=L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'});
-    const sat=L.layerGroup([L.tileLayer(SAT_URL,{maxZoom:19,maxNativeZoom:18,crossOrigin:"anonymous",attribution:"Esri, Maxar, Earthstar Geographics"}),L.tileLayer(SAT_REF,{maxZoom:19,maxNativeZoom:18,crossOrigin:"anonymous"})]);
-    sat.addTo(MAP); L.control.layers({"Satélite":sat,"Mapa":ruas},null,{collapsed:false,position:"topright"}).addTo(MAP);
+    const sat=L.layerGroup([L.tileLayer(SAT_URL,{maxZoom:20,maxNativeZoom:18,crossOrigin:"anonymous",attribution:"Esri, Maxar, Earthstar Geographics"}),L.tileLayer(SAT_REF,{maxZoom:20,maxNativeZoom:18,crossOrigin:"anonymous"})]);
+    const drone=L.layerGroup([L.tileLayer(SAT_URL,{maxZoom:20,maxNativeZoom:18,crossOrigin:"anonymous",attribution:"Esri, Maxar, Earthstar Geographics"}),
+      L.tileLayer("orto/{z}/{x}/{y}.webp",{minZoom:13,maxZoom:20,minNativeZoom:13,maxNativeZoom:19,bounds:ORTO_BOUNDS,attribution:"Drone 21–22/11: CGDG/SEDEC"}),
+      L.tileLayer(SAT_REF,{maxZoom:20,maxNativeZoom:18,crossOrigin:"anonymous"})]);
+    drone.addTo(MAP);
+    const casas=L.layerGroup(); casas.on("add",()=>carregarCasas(casas));
+    L.control.layers({"Drone (após o tornado)":drone,"Satélite (antes)":sat,"Mapa":ruas},{"Casas atingidas (IA)":casas},{collapsed:innerWidth<700,position:"topright"}).addTo(MAP);
+    casas.addTo(MAP);
     MAP.attributionControl.setPrefix(false);
     MARK=L.marker([lat,lon],{draggable:true}).addTo(MAP);
     MARK.on("dragend",()=>{ const p=MARK.getLatLng(); setCoord(p.lat,p.lng,"mapa"); fillAddress(p.lat,p.lng,true); });
@@ -1118,6 +1135,44 @@ function renderPhotos(){
 const SAT_URL="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
 const SAT_REF="https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}";
 const SAT_FONTE="Imagem de satélite: Esri, Maxar, Earthstar Geographics";
+/* Camadas da CGDG/SEDEC (Mapeamento de Danos V3, dados liberados no painel da missão):
+   ortomosaico pós-evento em blocos (orto/z/x/y.webp, zoom 13–19) e contornos das edificações
+   com a condição do telhado vista pela IA. Só no mapa do formulário; não vão para o mapa público. */
+const ORTO_BOUNDS=[[-29.0953,-53.8640],[-29.0525,-53.8086]];
+const CASA_CL={destruida:["Destruída","#7f1d1d"],sem_cobertura:["Sem cobertura","#dc2626"],aberto_e_lona:["Aberto e com lona","#ea580c"],aberto:["Aberto","#f59e0b"],
+  lona:["Com lona","#2563eb"],dano_leve:["Dano leve provável","#0d9488"],indicio_reparo:["Indício a conferir","#6b7280"],sem_dano_visivel:["Sem dano visível","#9ca3af"],
+  indeterminado:["Indeterminado","#9ca3af"],fora_da_area_imageada:["Fora do voo","#9ca3af"]};
+const CASAS_ATING=["destruida","sem_cobertura","aberto_e_lona","aberto","lona"];
+let CASAS_JOB=null, CASAS_LEG=null;
+function carregarCasas(grupo){
+  if(!CASAS_LEG && MAP){
+    CASAS_LEG=L.control({position:"bottomleft"});
+    CASAS_LEG.onAdd=()=>{ const d=L.DomUtil.create("div","casas-leg");
+      d.innerHTML=`<details><summary>Legenda</summary><b>Telhado (IA)</b>`+["destruida","sem_cobertura","aberto_e_lona","aberto","lona","dano_leve","indicio_reparo"].map(k=>`<span><i style="border-color:${CASA_CL[k][1]};${k==="indicio_reparo"?"border-style:dashed":`background:${CASA_CL[k][1]}55`}"></i>${CASA_CL[k][0]}</span>`).join("")+`</details>`;
+      L.DomEvent.disableClickPropagation(d); return d; };
+  }
+  if(CASAS_LEG && MAP && !CASAS_LEG._map) CASAS_LEG.addTo(MAP);
+  grupo.once("remove",()=>{ if(CASAS_LEG && CASAS_LEG._map) CASAS_LEG.remove(); });
+  if(CASAS_JOB) return;
+  CASAS_JOB=fetch("edificacoes.json?v=3").then(r=>r.json()).then(d=>{
+    const rend=L.canvas({padding:0.3}), cls=d.classes;
+    // só as casas da área visível ficam no mapa (celular fraco não trava ao arrastar)
+    const itens=d.f.map(([c,end,rings])=>{ let a=90,b=180,e=-90,f=-180; rings.forEach(r=>r.forEach(([x,y])=>{ if(y<a)a=y; if(y>e)e=y; if(x<b)b=x; if(x>f)f=x; })); return {c,end,rings,bb:[a,b,e,f],p:null}; });
+    const fazer=it=>{ const k=cls[it.c], st=CASA_CL[k]||CASA_CL.indeterminado, forte=CASAS_ATING.includes(k);
+      const p=L.polygon(it.rings.map(r=>r.map(([x,y])=>[y,x])),{renderer:rend,color:st[1],weight:forte?2:1,opacity:forte?0.95:0.6,
+        fill:true,fillColor:st[1],fillOpacity:forte?0.18:0.04,dashArray:k==="indicio_reparo"?"4 3":null});
+      p.bindPopup(`<b>${st[0]}</b> <span style="color:#666">(telhado, IA)</span><br>${it.end?esc(it.end):"Endereço não informado na base"}<br><span style="font-size:11px;color:#666">Classificação preliminar (CGDG/SEDEC), sem validação em campo.</span>`,{autoPanPaddingTopLeft:[52,8],autoPanPaddingBottomRight:[8,8],maxWidth:220,className:"casa-pop"});
+      p.on("click",e=>MAP.fire("click",{latlng:e.latlng}));
+      return p; };
+    const atualizar=()=>{ if(!grupo._map) return;
+      const z=MAP.getZoom(), B=MAP.getBounds().pad(0.4), s=B.getSouth(), w=B.getWest(), n=B.getNorth(), e=B.getEast();
+      itens.forEach(it=>{ const ver=z>=16 && it.bb[2]>=s && it.bb[0]<=n && it.bb[3]>=w && it.bb[1]<=e;
+        if(ver){ if(!it.p) it.p=fazer(it); if(!grupo.hasLayer(it.p)) grupo.addLayer(it.p); }
+        else if(it.p && grupo.hasLayer(it.p)) grupo.removeLayer(it.p); }); };
+    MAP.on("moveend",atualizar); grupo.on("add",atualizar); atualizar();
+    window.CASAS_N=itens.length;
+}).catch(()=>{ CASAS_JOB=null; toast("Não foi possível carregar as casas atingidas agora. Tente de novo com sinal."); });
+}
 let MAPA_MEM=null, MAPA_DOC=null, MAPA_JOB=null;
 const mapaKey=c=>{ const p=parseCoord(c); return p?`${p[0].toFixed(5)},${p[1].toFixed(5)}`:""; };
 function tileImg(url,ms){

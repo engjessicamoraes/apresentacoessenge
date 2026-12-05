@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mapeamento de Danos — Tupanciretã/RS | CGDG · SEDEC</title>
+<meta name="theme-color" content="#272F68">
+<link rel="icon" type="image/png" href="img/marca_dc_2025_192.png">
+<link rel="stylesheet" href="libs/leaflet.css">
+<link rel="stylesheet" href="css/estilo.css?v=24">
+<link rel="stylesheet" href="libs/leaflet-geoman.css?v=9dbd2d1f">
+<link rel="stylesheet" href="css/edicao.css?v=9dbd2d1f">
+<link rel="stylesheet" href="css/laudos.css?v=9dbd2d1f">
+</head>
+<body>
+<header>
+  <img class="marca" src="img/marca_dc_2025_192.png" alt="Proteção e Defesa Civil Brasil">
+  <div class="titulo">
+    <h1>Mapeamento de Danos · Tupanciretã/RS</h1>
+    <div class="sub" id="subtitulo">Vendaval com granizo · COBRADE 1.3.2.1.5 · 20/11/2026, 3h40 · Estado de Calamidade Pública</div>
+  </div>
+  <nav id="abas">
+    <button class="ativo" data-aba="mapa">Mapa</button>
+    <button data-aba="contexto">Contexto</button>
+    <button data-aba="painel">Painel</button>
+    <button data-aba="dados">Dados</button>
+    <button data-aba="metodo">Método</button>
+  </nav>
+</header>
+
+<div class="institucional">
+  <div class="inst-texto">
+    <b><span class="nome-cgdg">Coordenação-Geral de Dados e Geointeligência · </span>CGDG</b>
+    <span class="inst-longo">Departamento de Avaliação e Gestão da Informação (DAI) · Secretaria Nacional de Proteção e Defesa Civil (SEDEC)</span>
+    <span class="inst-curto">DAI · SEDEC · MIDR</span>
+  </div>
+  <img class="midr" src="img/marca_governo_federal_midr.png" alt="Ministério da Integração e do Desenvolvimento Regional · Governo do Brasil">
+</div>
+
+<div class="aviso" id="aviso">Versão V4 · 13 voos · condição e material do telhado por IA sobre ortomosaicos de drone · validação de campo pendente · dados preliminares para apoio à resposta</div>
+
+<main>
+  <!-- MAPA -->
+  <section id="aba-mapa" class="aba ativa">
+    <aside class="lateral">
+      <div class="kpis" id="kpis-mapa"></div>
+      <!-- buscas (24/11/2026, noite): lugar pelo nome (liga a camada "Lugares" e abre o popup, 23/11), endereço/ID/imóvel
+           (filtra o mapa e a exportação) e coordenadas em graus decimais (marca o ponto e diz em que edificação cai) -->
+      <div class="bloco">
+        <label for="b-lugar">Buscar lugar pelo nome</label>
+        <input type="search" id="b-lugar" placeholder="Ex.: hospital, rodoviária, Banrisul" autocomplete="off">
+        <div id="r-lugar" class="lista-lugares"></div>
+        <label for="f-busca">Buscar endereço, ID ou imóvel</label>
+        <input type="search" id="f-busca" placeholder="Ex.: Pinheiro Machado 1020, E01234 ou inscrição" autocomplete="off">
+        <label for="b-coord">Ir para coordenadas (graus decimais)</label>
+        <div class="linha-coord"><input type="search" id="b-coord" placeholder="Ex.: -29.0812, -53.8364 (lat, lon)" autocomplete="off"
+          spellcheck="false"><button type="button" class="botao" id="b-coord-ir">Ir</button></div>
+        <div id="r-coord" class="resultado"></div>
+      </div>
+      <div class="bloco">
+        <label for="f-bairro">Bairro</label>
+        <select id="f-bairro"><option value="">Todos</option></select>
+        <label>Condição do telhado (IA)</label>
+        <div id="f-condicao" class="checks"></div>
+        <div class="duas">
+          <div><label for="f-material">Material (IA)</label><select id="f-material"><option value="">Todos</option></select></div>
+          <div><label for="f-uso">Uso</label><select id="f-uso"><option value="">Todos</option></select></div>
+        </div>
+        <div><label for="f-normadec">NORMADEC (telhas)</label><select id="f-normadec"><option value="">Todos</option></select></div>
+        <label for="f-pct">Área afetada de pelo menos <b id="f-pct-v">0</b>% do telhado</label>
+        <input type="range" id="f-pct" min="0" max="80" step="5" value="0">
+        <button type="button" class="botao" id="f-limpa">Limpar filtros</button>
+        <p class="nota-imp">Os filtros valem para as edificações e para os imóveis do cadastro (pela edificação de
+          referência do lote, a mais danificada).</p>
+      </div>
+      <div class="bloco">
+        <div class="rotulo-bloco">Análise rápida</div>
+        <button id="b-desenhar" class="botao">Desenhar área no mapa</button>
+        <div id="resultado-area" class="resultado"></div>
+      </div>
+      <!-- exportação da seleção para o campo (js/mapa_campo.js, 24/11/2026): substitui a aba "Operação em campo" -->
+      <div class="bloco" id="bloco-exporta">
+        <div class="rotulo-bloco">Exportar a seleção para o campo</div>
+        <div class="x-atalhos"><button type="button" class="botao" id="x-preset-crea">Atalho: residências destruídas (lista do CREA)</button>
+          <span class="nota-imp">só destruídas + uso residencial, misto ou sem informação; depois escolha o formato</span></div>
+        <p class="nota-imp" id="x-recorte"></p>
+        <div class="x-camadas">
+          <label><input type="checkbox" id="x-edif" checked> Edificações <span class="n" id="x-n-edif"></span></label>
+          <label><input type="checkbox" id="x-imov" checked> Imóveis do cadastro <span class="n" id="x-n-imov"></span></label>
+          <label><input type="checkbox" id="x-equip"> Equipamentos críticos <span class="n" id="x-n-equip"></span></label>
+          <label><input type="checkbox" id="x-area" disabled> Só dentro da área: <span id="x-area-nome">(desenhe uma área ou analise uma camada importada)</span></label>
+        </div>
+        <div class="x-botoes">
+          <button type="button" class="botao primario" data-mexp="texto">Texto com links do Google Maps</button>
+          <button type="button" class="botao primario" data-mexp="xlsx">Planilha Excel</button>
+          <button type="button" class="botao" data-mexp="kml">KML</button>
+          <button type="button" class="botao" data-mexp="csv">CSV (Excel)</button>
+          <button type="button" class="botao" data-mexp="gpkg">GeoPackage (QField)</button>
+          <button type="button" class="botao" data-mexp="geojson">GeoJSON</button>
+        </div>
+        <div id="x-msg" class="resultado"></div>
+        <p class="nota-imp">Sai tudo o que passa nos filtros, não só o que aparece na tela. Cada edificação sai com as bases
+          juntas: IBGE (CNEFE), lote do SIG Municipal e as fichas do cadastro imobiliário ligadas a ela, com os campos essenciais
+          do CREA; vazio = aquela base não tem registro. Nome, CPF/CNPJ e endereço do contribuinte (dado pessoal) só saem no
+          acesso de administração. Uso restrito às equipes da missão.</p>
+      </div>
+      <!-- camadas externas (23/11/2026): lidas no navegador por js/importa.js; nada vai para o servidor. Sem "accept":
+           no Android, extensões sem tipo conhecido (.kml, .gpkg) ficariam cinza no seletor -->
+      <div class="bloco">
+        <div class="rotulo-bloco">Camadas externas</div>
+        <label class="botao arquivo">Adicionar camada (KML, KMZ, shapefile, GPKG, GeoJSON)
+          <input type="file" id="b-importar" multiple>
+        </label>
+        <p class="nota-imp">Shapefile: o .zip, ou o .shp, o .dbf e o .prj escolhidos juntos. O arquivo é lido só neste
+          navegador: não vai para o servidor e some ao fechar a página. Camada com polígonos entra na análise rápida.</p>
+        <div id="msg-importar" class="resultado"></div>
+        <div class="lista-importadas" data-mapa="mapa"></div>
+      </div>
+      <div class="legenda" id="legenda"></div>
+    </aside>
+    <div id="mapa"></div>
+  </section>
+
+  <!-- CONTEXTO DO DESASTRE (dados/contexto.js, gerado de config/tupancireta_contexto_desastre.json) -->
+  <section id="aba-contexto" class="aba">
+    <div class="contexto" id="contexto"></div>
+  </section>
+
+  <!-- PAINEL (BI) -->
+  <!-- filtros próprios, janela de mapa e relatório em PDF (23/11/2026): cada cartão com data-rel tem a caixinha
+       "no relatório"; a pré-visualização (#relatorio) é montada pelo js/app.js -->
+  <section id="aba-painel" class="aba">
+    <div class="barra-painel">
+      <details class="multi" id="p-bairro"><summary>Bairro: <b>todos</b></summary><div class="menu"></div></details>
+      <details class="multi" id="p-condicao"><summary>Condição: <b>todas</b></summary><div class="menu"></div></details>
+      <label class="sel">Material <select id="p-material"><option value="">Todos</option></select></label>
+      <label class="sel">Uso <select id="p-uso"><option value="">Todos</option></select></label>
+      <button type="button" class="botao" id="p-limpa">Limpar filtros</button>
+      <span class="espaco"></span>
+      <button type="button" class="botao primario" id="p-relatorio">Exportar relatório (PDF)</button>
+    </div>
+    <p class="recorte-painel" id="p-recorte"></p>
+    <div class="grade">
+      <div class="cartao duplo" data-rel="kpis"><h3>Indicadores <span class="muted">(seleção atual)</span></h3><div class="kpis largos" id="kpis-painel"></div></div>
+      <div class="cartao duplo" data-rel="mapa"><h3>Mapa da seleção <span class="muted">(arraste e aproxime: o relatório leva este recorte)</span></h3>
+        <div class="mapa-janela"><div id="mapa-painel"></div><div class="mapa-lado"><div class="mapa-legenda" id="mapa-painel-legenda"></div><div class="etq-lista" id="mapa-painel-etq"></div>
+          <div class="imp-painel"><label class="botao arquivo">Adicionar camada externa<input type="file" id="p-importar" multiple></label>
+            <div id="p-msg-importar" class="resultado"></div><div class="lista-importadas" data-mapa="painel"></div></div></div></div></div>
+      <div class="cartao duplo" data-rel="g-bairros"><h3>Edificações atingidas por bairro <span class="muted">(condição do telhado pela IA · rótulo: total de atingidas · % das edificações do bairro)</span></h3><div class="grafico alto" id="g-bairros"></div></div>
+      <div class="cartao" data-rel="g-condicao"><h3>Condição do telhado</h3><div class="grafico" id="g-condicao"></div></div>
+      <div class="cartao" data-rel="g-area"><h3>Área afetada por bairro (m²)</h3><div class="grafico" id="g-area"></div></div>
+      <div class="cartao" data-rel="g-material"><h3>Material do telhado × condição</h3><div class="grafico" id="g-material"></div></div>
+      <div class="cartao" data-rel="g-hist"><h3>Quanto do telhado foi afetado <span class="muted">(edificações com dano)</span></h3><div class="grafico" id="g-hist"></div></div>
+      <div class="cartao duplo" data-rel="tabela"><h3>Resumo por bairro</h3><div class="tabela-rolagem"><table id="t-bairros"></table></div></div>
+    </div>
+  </section>
+
+  <!-- DADOS -->
+  <section id="aba-dados" class="aba">
+    <div class="texto">
+      <h2>Downloads</h2>
+      <p>Camadas no SRC SIRGAS 2000 (EPSG:4674), salvo indicação. Áreas calculadas em UTM 22S.</p>
+      <table class="downloads" id="t-downloads"></table>
+      <h2>NORMADEC (telhas de fibrocimento) · arquivos completos</h2>
+      <table class="downloads">
+        <tr><td><a href="downloads/Tupancireta_NORMADEC_telhas_fibrocimento.pdf" download>Relatório em PDF</a><br><span class="muted">indicadores, resumo e lista por bairro com link de rota em cada casa (enquadradas e validar alta)</span></td></tr>
+        <tr><td><a href="downloads/tupancireta_normadec_telhas.gpkg" download>GeoPackage</a><br><span class="muted">camadas normadec_casas (polígonos), normadec_pontos e normadec_resumo_bairro · EPSG:4674</span></td></tr>
+        <tr><td><a href="downloads/tupancireta_normadec_telhas_campo.kml" download>KML de campo</a><br><span class="muted">pontos em pastas por classe e bairro, com link de navegação</span></td></tr>
+        <tr><td><a href="downloads/tupancireta_normadec_telhas_excel.csv" download>Planilha CSV (Excel)</a><br><span class="muted">uma linha por casa, com motivo, prioridade e link do Google Maps</span></td></tr>
+      </table>
+      <h2>Cadastro imobiliário da prefeitura · arquivos completos <span class="muted">(nome, CPF/CNPJ e endereço do contribuinte só no acesso de administração)</span></h2>
+      <table class="downloads">
+        <tr><td><a href="downloads/tupancireta_cadastro_imobiliario.gpkg" download>GeoPackage</a><br><span class="muted">camadas cadastro_imobiliario (pontos), cadastro_imobiliario_sem_posicao (tabela) e cadastro_lotes_localizados (lotes) · EPSG:4674</span></td></tr>
+        <tr><td><a href="downloads/tupancireta_cadastro_imobiliario_excel.csv" download>Planilha CSV (Excel)</a><br><span class="muted">uma linha por ficha, com todos os campos, a condição do telhado e o link do Google Maps</span></td></tr>
+      </table>
+      <p>Para um recorte (bairro, condição, uso, NORMADEC, área desenhada), use o bloco <b>Exportar a seleção para o campo</b>
+      da aba Mapa: edificações, imóveis do cadastro e equipamentos críticos saem juntos em texto com links, KML, CSV,
+      GeoPackage ou GeoJSON.</p>
+      <h2>Abrir e preencher</h2>
+      <p><b>QGIS ou QField:</b> o GeoPackage do cadastro traz as listas de valores, os nomes dos campos em português e o
+      estilo por condição do telhado. <i>Camada › Adicionar camada vetorial</i> e escolha o arquivo.<br>
+      <b>Excel:</b> a planilha do cadastro tem uma linha por edificação, listas de valores nas colunas da vistoria e as abas
+      <i>moradores</i>, <i>dicionario</i> e <i>listas</i>. Colunas cinza vêm prontas; amarelas são da vistoria; laranja são
+      dados pessoais.</p>
+    </div>
+  </section>
+
+  <!-- MÉTODO -->
+  <section id="aba-metodo" class="aba">
+    <div class="texto" id="metodo"></div>
+  </section>
+</main>
+
+<footer id="rodape"></footer>
+
+<!-- relatório em PDF: pré-visualização na largura útil de uma folha A4 (186 mm = 703 px); na impressão só ela sai -->
+<div id="relatorio" hidden>
+  <div class="rel-barra">
+    <button type="button" class="botao primario" id="rel-imprimir" disabled>Salvar em PDF / imprimir</button>
+    <button type="button" class="botao" id="rel-voltar">Voltar ao painel</button>
+    <span id="rel-estado" class="rel-estado"></span>
+    <span class="rel-dica">No diálogo de impressão, escolha <b>Salvar como PDF</b>, papel A4.</span>
+  </div>
+  <div class="rel-moldura" id="rel-moldura"><div class="folha" id="folha"></div></div>
+</div>
+
+<script src="libs/leaflet.js"></script>
+<script src="libs/echarts.min.js"></script>
+<script src="dados/resumo.js?v=8"></script>
+<script src="dados/edificacoes.js?v=5"></script>
+<script src="dados/bairros.js?v=2"></script>
+<script src="dados/area_imageada.js?v=3"></script>
+<script src="dados/lonas.js?v=3"></script>
+<script src="dados/contexto.js?v=7"></script>
+<script src="dados/equipamentos_publicos.js?v=4"></script>
+<script src="dados/lugares.js?v=1"></script>
+<script src="dados/normadec.js?v=4"></script>
+<script src="dados/cadastro_imobiliario.js?v=4"></script>
+<script src="js/contexto.js?v=3"></script>
+<script src="js/agrega.js?v=3"></script>
+<script src="js/importa.js?v=1"></script>
+<script src="dados/edicoes.js"></script>
+<script src="dados/laudos.js"></script>
+<script src="js/edicao_aplica.js?v=9dbd2d1f"></script>
+<script src="js/app.js?v=31"></script>
+<script src="js/gpkg.js?v=2"></script>
+<script src="js/xlsx.js?v=1"></script>
+<script src="js/mapa_campo.js?v=5"></script>
+<script src="js/mapa_laudos.js?v=9dbd2d1f"></script>
+<script src="js/legenda_camadas.js?v=9dbd2d1f"></script>
+<script src="js/metodo_v4.js?v=9dbd2d1f"></script>
+<script src="dados/qfield_v4.js?v=9dbd2d1f"></script>
+<script src="js/downloads_v4.js?v=9dbd2d1f"></script>
+<script src="libs/leaflet-geoman.min.js?v=9dbd2d1f"></script>
+<script src="js/edicao.js?v=9dbd2d1f"></script>
+<!-- 27/11/2026: o monitoramento do bota-fora saiu daqui para um site paralelo (scripts/tupancireta/bota_fora/b08_publica.py);
+     no perfil de administração o botão "Bota-fora" (js/app.js) abre /botafora, que o porteiro leva até lá -->
+</body>
+</html>
