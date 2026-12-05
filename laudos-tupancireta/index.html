@@ -1036,6 +1036,9 @@ function showMap(lat,lon){
     casas.addTo(MAP);
     MAP.attributionControl.setPrefix(false);
     MARK=L.marker([lat,lon],{draggable:true}).addTo(MAP);
+    // tocar no alfinete abre o quadro da casa que está embaixo do dedo (ou do ponto)
+    MARK.on("click",e=>{ const t=e.originalEvent?MAP.mouseEventToLatLng(e.originalEvent):MARK.getLatLng(), p=MARK.getLatLng();
+      const it=casaEm(t.lat,t.lng)||casaEm(p.lat,p.lng); if(it && it.p && MAP.hasLayer(it.p)) it.p.openPopup(t); });
     MARK.on("dragend",()=>{ const p=MARK.getLatLng(); setCoord(p.lat,p.lng,"mapa"); fillAddress(p.lat,p.lng,true); });
     MAP.on("click",e=>{ MARK.setLatLng(e.latlng); setCoord(e.latlng.lat,e.latlng.lng,"mapa"); fillAddress(e.latlng.lat,e.latlng.lng,true); });
   } else { MARK.setLatLng([lat,lon]); MAP.setView([lat,lon],Math.max(MAP.getZoom(),17)); }
@@ -1178,6 +1181,16 @@ async function carregarComLaudo(){
   try{ const r=await fetch(ENVIO.url+"?acao=edifs").then(x=>x.json()); if(!(r&&r.ok&&r.e)) return;
     CASA_LAUDO=r.e; (CASA_ITENS||[]).forEach(it=>{ if(it.p) it.p.setStyle(casaEstilo(it)); }); }catch(e){}
 }
+let CASAS_BASE=null;
+function casasBase(){
+  if(CASA_ITENS) return Promise.resolve();
+  if(CASAS_JOB) return CASAS_JOB;
+  if(!CASAS_BASE) CASAS_BASE=fetch("edificacoes.json?v=4").then(r=>r.json()).then(d=>{ if(CASA_ITENS) return;
+    CASA_CLS=d.classes;
+    CASA_ITENS=d.f.map(([c,log,num,rings,id])=>{ let a=90,b=180,e=-90,f=-180; rings.forEach(r=>r.forEach(([x,y])=>{ if(y<a)a=y; if(y>e)e=y; if(x<b)b=x; if(x>f)f=x; })); return {c,log,num,rings,id,bb:[a,b,e,f],p:null}; });
+  }).catch(()=>{ CASAS_BASE=null; });
+  return CASAS_BASE;
+}
 function carregarCasas(grupo){
   if(!CASAS_LEG && MAP){
     CASAS_LEG=L.control({position:"bottomleft"});
@@ -1301,6 +1314,7 @@ function blocks(){
   H("3. IDENTIFICAÇÃO DA UNIDADE HABITACIONAL");
   KV("Nome do responsável/família",S.famNome); KV("CPF",S.cpf); KV("Telefone do morador",S.famTel); KV("Número de moradores",S.moradores); KV("Crianças, idosos ou PCD",vulnTxt()); KV("Endereço completo",S.end); KV("Bairro/localidade",S.bairro);
   KV("Coordenadas geográficas",coordTxt(S.coord));
+  { const ed=edifAtual(); if(ed) KV("Código da edificação (CGDG/SEDEC)",ed); }
   if(mapsUrl(S.coord)) B.push({t:"link",k:"Localização no mapa",v:"abrir no Google Maps",url:mapsUrl(S.coord)});
   if(MAPA_DOC && MAPA_DOC.k===mapaKey(S.coord)) B.push({t:"mapa",m:MAPA_DOC,src:MAPA_DOC.src,w:MAPA_DOC.w,h:MAPA_DOC.h,cap:`Localização do imóvel (marcador vermelho). ${SAT_FONTE}.`});
   OPTS("Área urbana:",[["Sim",S.area==="urbana"],["Não",S.area==="rural"]]);
@@ -1600,6 +1614,8 @@ async function generate(kind){
     $("#mFix").onclick=()=>{ closeModal(); const sec=miss[0][0]; const det=$("#sec"+sec); if(det){ det.open=true; det.scrollIntoView({behavior:"smooth",block:"start"}); } };
     return;
   }
+  { const pc=parseCoord(S.coord);
+    if(pc && !CASA_ITENS && dentroDoVoo(pc[0],pc[1])) await Promise.race([casasBase(), new Promise(r=>setTimeout(r,5000))]); }
   const dk=exKey();
   if(dk && S._dupK!==dk){
     const it=await existeAgora();
