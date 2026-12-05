@@ -886,7 +886,7 @@ function exKey(){
   const temEnd=String(S.rua||"").trim().length>=4 && !!num;
   if(!temEnd && !pc) return "";
   const q=new URLSearchParams({acao:"existe",id:CUR||"",rua:temEnd?S.rua:"",num:temEnd?num:""});
-  if(pc){ q.set("lat",pc[0].toFixed(6)); q.set("lng",pc[1].toFixed(6)); }
+  if(pc){ q.set("lat",pc[0].toFixed(6)); q.set("lng",pc[1].toFixed(6)); const ed=edifAtual(); if(ed) q.set("edif",ed); }
   return q.toString();
 }
 /* consulta na hora de gerar: usa a última resposta ou pergunta de novo (até 6 s); sem internet, segue sem aviso */
@@ -908,7 +908,7 @@ async function verExiste(){
     if(k!==EX_K) return;
     const it=(r&&r.ok&&r.itens)||[]; EX_IT=it; EX_OK=k;
     if(!it.length){ box.hidden=true; box.innerHTML=""; return; }
-    box.innerHTML=`<b>⚠️ Este imóvel pode já ter laudo.</b> ${it.length>1?"Foram encontrados estes laudos":"Foi encontrado este laudo"} ${it[0].por==="endereco"?"com a mesma rua e o mesmo número":"no mesmo ponto do mapa"}:<ul style="margin:6px 0 6px 18px;padding:0">${it.map(x=>`<li>${esc(x.end||"endereço não informado")}${x.d!=null&&x.por!=="endereco"?` (a ${x.d} m)`:""} · <b>${esc(x.hab||"sem classificação")}</b>${x.data?" · recebido em "+esc(x.data):""}${x.rt?" · "+esc(x.rt):""}</li>`).join("")}</ul>Confira no local se é o mesmo imóvel. Se for outra casa no mesmo terreno (fundos, casa 2) ou uma nova vistoria, pode continuar normalmente e indique isso no complemento.`;
+    box.innerHTML=`<b>⚠️ Este imóvel pode já ter laudo.</b> ${it.length>1?"Foram encontrados estes laudos":"Foi encontrado este laudo"} ${({casa:"na mesma casa do mapa",endereco:"com a mesma rua e o mesmo número"})[it[0].por]||"no mesmo ponto do mapa"}:<ul style="margin:6px 0 6px 18px;padding:0">${it.map(x=>`<li>${esc(x.end||"endereço não informado")}${x.d!=null&&x.por==="local"?` (a ${x.d} m)`:""} · <b>${esc(x.hab||"sem classificação")}</b>${x.data?" · recebido em "+esc(x.data):""}${x.rt?" · "+esc(x.rt):""}</li>`).join("")}</ul>Confira no local se é o mesmo imóvel. Se for outra casa no mesmo terreno (fundos, casa 2) ou uma nova vistoria, pode continuar normalmente e indique isso no complemento.`;
     box.hidden=false;
   }catch(e){ EX_K=""; }
 }
@@ -1008,6 +1008,7 @@ function marcarNoMapa(){
 function setGeoStatus(html,warn){ const el=$("#geoStatus"); el.hidden=false; el.innerHTML=html; el.classList.toggle("warn",!!warn); }
 function setCoord(lat,lon,src,acc){
   S.coord=fixStr(lat,lon); prefetchMapa(); S.coordSrc=src; S.coordAcc=acc?Math.round(acc):"";
+  { const c=casaEm(lat,lon); S.edif=c?c.id:""; }
   $("#coord").value=S.coord;
   const srcTxt={gps:"GPS do celular",foto:"GPS da fotografia",mapa:"ponto ajustado no mapa"}[src]||"informada";
   let msg=`<b>Localização registrada</b> (${srcTxt}${S.coordAcc?`, precisão de cerca de ${S.coordAcc} m`:""}). Confira o ponto no mapa; se necessário, arraste o marcador ou toque sobre o imóvel para ajustar.`;
@@ -1143,25 +1144,58 @@ const CASA_CL={destruida:["Destruída","#7f1d1d"],sem_cobertura:["Sem cobertura"
   lona:["Com lona","#2563eb"],dano_leve:["Dano leve provável","#0d9488"],indicio_reparo:["Indício a conferir","#6b7280"],sem_dano_visivel:["Sem dano visível","#9ca3af"],
   indeterminado:["Indeterminado","#9ca3af"],fora_da_area_imageada:["Fora do voo","#9ca3af"]};
 const CASAS_ATING=["destruida","sem_cobertura","aberto_e_lona","aberto","lona"];
-let CASAS_JOB=null, CASAS_LEG=null;
+let CASAS_JOB=null, CASAS_LEG=null, CASA_ITENS=null, CASA_CLS=null, CASA_LAUDO={};
+function casaEstilo(it){
+  const k=CASA_CLS[it.c], st=CASA_CL[k]||CASA_CL.indeterminado, forte=CASAS_ATING.includes(k), tem=CASA_LAUDO[it.id]!=null;
+  return {color:st[1],weight:tem?3:forte?2:1,opacity:forte||tem?0.95:0.6,fillColor:tem?"#16a34a":st[1],fillOpacity:tem?0.5:forte?0.18:0.04,dashArray:k==="indicio_reparo"&&!tem?"4 3":null};
+}
+function casaPopup(it){
+  const k=CASA_CLS[it.c], st=CASA_CL[k]||CASA_CL.indeterminado, end=[it.log,it.num].filter(Boolean).join(", ");
+  const tem=CASA_LAUDO[it.id];
+  return `${tem!=null?`<div style="color:#15803d;font-weight:600">✓ Já tem laudo${tem?": "+esc(tem):""}</div>`:""}<b>${st[0]}</b> <span style="color:#666">(telhado, IA)</span><br>${end?esc(end):"Endereço não informado na base"}`+
+    (it.log?`<br><button type="button" class="usarEnd" style="margin-top:6px;font:inherit;font-size:12px;padding:3px 8px;border:1px solid #0f766e;border-radius:4px;background:#fff;color:#0f766e;cursor:pointer">Usar este endereço</button>`:"")+
+    `<br><span style="font-size:11px;color:#666">Classificação preliminar (CGDG/SEDEC), sem validação em campo.</span>`;
+}
+const MINUSC=/^(DA|DE|DO|DAS|DOS|E)$/;
+function tituloRua(t){ return String(t||"").toLowerCase().split(/\s+/).map((w,i)=>i>0&&MINUSC.test(w.toUpperCase())?w:w.charAt(0).toUpperCase()+w.slice(1)).join(" "); }
+function usarEnderecoCasa(it){
+  S.rua=tituloRua(it.log); S.num=String(it.num||"").replace(/\D.*$/,""); S.semNum=!S.num; S._endAuto=false; S.end=composeEnd(S);
+  $("#rua").value=S.rua; $("#num").value=S.num; $("#semNum").checked=S.semNum; S.edif=it.id;
+  changed(); toast(S.num?"Endereço da base preenchido. Confira no local.":"Rua preenchida. A base não tem o número desta casa.");
+}
+/* casa (contorno da CGDG) em que o ponto cai */
+function casaEm(lat,lng){
+  if(!CASA_ITENS) return null;
+  for(const it of CASA_ITENS){ if(lat<it.bb[0]||lat>it.bb[2]||lng<it.bb[1]||lng>it.bb[3]) continue;
+    for(const r of it.rings){ let dentro=false; for(let a=0,b=r.length-1;a<r.length;b=a++){ const [xa,ya]=r[a],[xb,yb]=r[b];
+      if((ya>lat)!==(yb>lat) && lng<(xb-xa)*(lat-ya)/(yb-ya)+xa) dentro=!dentro; } if(dentro) return it; } }
+  return null;
+}
+function edifAtual(){ const pc=parseCoord(S.coord); if(!pc) return ""; if(CASA_ITENS){ const c=casaEm(pc[0],pc[1]); return c?c.id:""; } return S.edif||""; }
+function dentroDoVoo(lat,lng){ return lat>=ORTO_BOUNDS[0][0]&&lat<=ORTO_BOUNDS[1][0]&&lng>=ORTO_BOUNDS[0][1]&&lng<=ORTO_BOUNDS[1][1]; }
+async function carregarComLaudo(){
+  if(!ENVIO_ON || !navigator.onLine) return;
+  try{ const r=await fetch(ENVIO.url+"?acao=edifs").then(x=>x.json()); if(!(r&&r.ok&&r.e)) return;
+    CASA_LAUDO=r.e; (CASA_ITENS||[]).forEach(it=>{ if(it.p) it.p.setStyle(casaEstilo(it)); }); }catch(e){}
+}
 function carregarCasas(grupo){
   if(!CASAS_LEG && MAP){
     CASAS_LEG=L.control({position:"bottomleft"});
     CASAS_LEG.onAdd=()=>{ const d=L.DomUtil.create("div","casas-leg");
-      d.innerHTML=`<details><summary>Legenda</summary><b>Telhado (IA)</b>`+["destruida","sem_cobertura","aberto_e_lona","aberto","lona","dano_leve","indicio_reparo"].map(k=>`<span><i style="border-color:${CASA_CL[k][1]};${k==="indicio_reparo"?"border-style:dashed":`background:${CASA_CL[k][1]}55`}"></i>${CASA_CL[k][0]}</span>`).join("")+`</details>`;
+      d.innerHTML=`<details><summary>Legenda</summary><b>Telhado (IA)</b>`+["destruida","sem_cobertura","aberto_e_lona","aberto","lona","dano_leve","indicio_reparo"].map(k=>`<span><i style="border-color:${CASA_CL[k][1]};${k==="indicio_reparo"?"border-style:dashed":`background:${CASA_CL[k][1]}55`}"></i>${CASA_CL[k][0]}</span>`).join("")+`<span><i style="border-color:#555;background:#16a34a99"></i>Já tem laudo</span></details>`;
       L.DomEvent.disableClickPropagation(d); return d; };
   }
   if(CASAS_LEG && MAP && !CASAS_LEG._map) CASAS_LEG.addTo(MAP);
   grupo.once("remove",()=>{ if(CASAS_LEG && CASAS_LEG._map) CASAS_LEG.remove(); });
   if(CASAS_JOB) return;
-  CASAS_JOB=fetch("edificacoes.json?v=3").then(r=>r.json()).then(d=>{
+  CASAS_JOB=fetch("edificacoes.json?v=4").then(r=>r.json()).then(d=>{
     const rend=L.canvas({padding:0.3}), cls=d.classes;
     // só as casas da área visível ficam no mapa (celular fraco não trava ao arrastar)
-    const itens=d.f.map(([c,end,rings])=>{ let a=90,b=180,e=-90,f=-180; rings.forEach(r=>r.forEach(([x,y])=>{ if(y<a)a=y; if(y>e)e=y; if(x<b)b=x; if(x>f)f=x; })); return {c,end,rings,bb:[a,b,e,f],p:null}; });
-    const fazer=it=>{ const k=cls[it.c], st=CASA_CL[k]||CASA_CL.indeterminado, forte=CASAS_ATING.includes(k);
-      const p=L.polygon(it.rings.map(r=>r.map(([x,y])=>[y,x])),{renderer:rend,color:st[1],weight:forte?2:1,opacity:forte?0.95:0.6,
-        fill:true,fillColor:st[1],fillOpacity:forte?0.18:0.04,dashArray:k==="indicio_reparo"?"4 3":null});
-      p.bindPopup(`<b>${st[0]}</b> <span style="color:#666">(telhado, IA)</span><br>${it.end?esc(it.end):"Endereço não informado na base"}<br><span style="font-size:11px;color:#666">Classificação preliminar (CGDG/SEDEC), sem validação em campo.</span>`,{autoPanPaddingTopLeft:[52,8],autoPanPaddingBottomRight:[8,8],maxWidth:220,className:"casa-pop"});
+    const itens=d.f.map(([c,log,num,rings,id])=>{ let a=90,b=180,e=-90,f=-180; rings.forEach(r=>r.forEach(([x,y])=>{ if(y<a)a=y; if(y>e)e=y; if(x<b)b=x; if(x>f)f=x; })); return {c,log,num,rings,id,bb:[a,b,e,f],p:null}; });
+    CASA_ITENS=itens; CASA_CLS=cls;
+    const fazer=it=>{ const p=L.polygon(it.rings.map(r=>r.map(([x,y])=>[y,x])),Object.assign({renderer:rend,fill:true},casaEstilo(it)));
+      p.bindPopup(()=>casaPopup(it),{autoPanPaddingTopLeft:[52,8],autoPanPaddingBottomRight:[8,8],maxWidth:230,className:"casa-pop"});
+      p.on("popupopen",e=>{ const b=e.popup.getElement().querySelector(".usarEnd"); if(b) b.onclick=()=>{ usarEnderecoCasa(it); MAP.closePopup(); }; });
       p.on("click",e=>MAP.fire("click",{latlng:e.latlng}));
       return p; };
     const atualizar=()=>{ if(!grupo._map) return;
@@ -1171,6 +1205,8 @@ function carregarCasas(grupo){
         else if(it.p && grupo.hasLayer(it.p)) grupo.removeLayer(it.p); }); };
     MAP.on("moveend",atualizar); grupo.on("add",atualizar); atualizar();
     window.CASAS_N=itens.length;
+    const pc=parseCoord(S.coord); if(pc && !S.edif){ const c=casaEm(pc[0],pc[1]); if(c){ S.edif=c.id; persist(); } }
+    carregarComLaudo();
 }).catch(()=>{ CASAS_JOB=null; toast("Não foi possível carregar as casas atingidas agora. Tente de novo com sinal."); });
 }
 let MAPA_MEM=null, MAPA_DOC=null, MAPA_JOB=null;
@@ -1568,7 +1604,7 @@ async function generate(kind){
   if(dk && S._dupK!==dk){
     const it=await existeAgora();
     if(it.length){
-      modal(`<h3>Este imóvel já tem laudo?</h3><p>${it.length>1?"Foram encontrados laudos":"Foi encontrado um laudo"} ${it[0].por==="endereco"?"com a mesma rua e o mesmo número":"no mesmo ponto do mapa"}:</p><ul>${it.map(x=>`<li>${esc(x.end||"endereço não informado")}${x.d!=null&&x.por!=="endereco"?` (a ${x.d} m)`:""} · <b>${esc(x.hab||"sem classificação")}</b>${x.data?" · "+esc(x.data):""}${x.rt?" · "+esc(x.rt):""}</li>`).join("")}</ul><p>Confira se é o mesmo imóvel antes de gerar um novo laudo.</p><div class="acts"><button class="btn sec2" id="mDupCanc">Cancelar</button><button class="btn sec2" id="mDupNova">Nova vistoria do mesmo imóvel</button><button class="btn pri" id="mDupOutro">É outro imóvel</button></div>`);
+      modal(`<h3>Este imóvel já tem laudo?</h3><p>${it.length>1?"Foram encontrados laudos":"Foi encontrado um laudo"} ${({casa:"na mesma casa do mapa",endereco:"com a mesma rua e o mesmo número"})[it[0].por]||"no mesmo ponto do mapa"}:</p><ul>${it.map(x=>`<li>${esc(x.end||"endereço não informado")}${x.d!=null&&x.por==="local"?` (a ${x.d} m)`:""} · <b>${esc(x.hab||"sem classificação")}</b>${x.data?" · "+esc(x.data):""}${x.rt?" · "+esc(x.rt):""}</li>`).join("")}</ul><p>Confira se é o mesmo imóvel antes de gerar um novo laudo.</p><div class="acts"><button class="btn sec2" id="mDupCanc">Cancelar</button><button class="btn sec2" id="mDupNova">Nova vistoria do mesmo imóvel</button><button class="btn pri" id="mDupOutro">É outro imóvel</button></div>`);
       const seguir=resp=>{ S.dupResp=resp; S._dupK=dk; persist(); closeModal(); generate(kind); };
       $("#mDupOutro").onclick=()=>seguir("outro");
       $("#mDupNova").onclick=()=>seguir("nova");
@@ -1576,6 +1612,13 @@ async function generate(kind){
       return;
     }
   }
+  { const pc=parseCoord(S.coord);
+    if(pc && CASA_ITENS && dentroDoVoo(pc[0],pc[1]) && !casaEm(pc[0],pc[1]) && S._ptoK!==S.coord){
+      modal(`<h3>O ponto está sobre a casa?</h3><p>O ponto do laudo não caiu dentro de nenhuma casa do mapa. Isso acontece quando o GPS é registrado na rua ou quando o ponto foi marcado ao lado do imóvel.</p><p>Para o laudo ficar ligado à casa certa, toque sobre o telhado do imóvel no mapa, que tem a foto do drone de depois do tornado.</p><div class="acts"><button class="btn sec2" id="mPtoOk">O ponto está certo</button><button class="btn pri" id="mPtoFix">Corrigir no mapa</button></div>`);
+      $("#mPtoFix").onclick=()=>{ closeModal(); marcarNoMapa(); };
+      $("#mPtoOk").onclick=()=>{ S._ptoK=S.coord; persist(); closeModal(); generate(kind); };
+      return;
+    } }
   const btn=kind==="pdf"?$("#btnPdf"):$("#btnDocx"); const old=btn.innerHTML; btn.disabled=true; btn.innerHTML=`<span class="busy"></span> Gerando…`;
   try{
     if(kind==="pdf") await waitLib(()=>window.jspdf&&window.jspdf.jsPDF); else await waitLib(()=>window.docx&&window.docx.Packer);
@@ -1818,7 +1861,7 @@ function blobToB64(blob){ return new Promise((res,rej)=>{ const r=new FileReader
 const ENERGIA_PLAN={intacta:"Sem danos",recuperavel:"Passível de recuperação",perda:"Perda total – substituir poste/padrão",naoaplica:"Não se aplica"};
 function metaFor(s,ph){
   return {familia:s.famNome,cpf:s.cpf,telMorador:s.famTel||"",evacuar:s.evacuar==="sim"?"Sim":s.evacuar==="nao"?"Não":"",vuln:vulnTxt(s),criancas:parseInt(s.criancas,10)||"",idosos:parseInt(s.idosos,10)||"",pcd:parseInt(s.pcd,10)||"",endereco:s.end,bairro:s.bairro,coord:s.coord,mapa:mapsUrl(s.coord),tipo:(TIPOS.find(t=>t[0]===s.tipo)||["",""])[1],moradores:s.moradores,
-    danos:(s.danos||[]).map(k=>(DANOS.find(d=>d[0]===k)||["",k])[1]).join("; "),hab:(HAB.find(x=>x[0]===s.hab)||["",""])[1],valor:s.valor,rt:s.rtNome,registro:s.rtReg,tel:s.rtTel,energia:ENERGIA_PLAN[s.energia]||"",codEnd:s.codEnd||"",fotos:(ph||[]).length};
+    danos:(s.danos||[]).map(k=>(DANOS.find(d=>d[0]===k)||["",k])[1]).join("; "),hab:(HAB.find(x=>x[0]===s.hab)||["",""])[1],valor:s.valor,rt:s.rtNome,registro:s.rtReg,tel:s.rtTel,energia:ENERGIA_PLAN[s.energia]||"",codEnd:s.codEnd||"",edif:s===S?edifAtual():(s.edif||""),fotos:(ph||[]).length};
 }
 async function enqueueSend(id,kind,blob,base){
   if(!ENVIO_ON) return;
