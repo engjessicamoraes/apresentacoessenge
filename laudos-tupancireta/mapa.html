@@ -183,10 +183,10 @@ function carregarCasas() {
   if (CASAS_JOB) return;
   CASAS_JOB = fetch("edificacoes.json?v=4").then(r => r.json()).then(d => {
     const rend = L.canvas({ padding: 0.3, pane: "casas" }), cls = d.classes;
-    const itens = d.f.map(([c, log, num, rings]) => { let a = 90, b = 180, e = -90, f = -180; rings.forEach(r => r.forEach(([x, y]) => { if (y < a) a = y; if (y > e) e = y; if (x < b) b = x; if (x > f) f = x; })); return { k: cls[c], log, num, rings, bb: [a, b, e, f], p: null }; });
+    const itens = d.f.map(([c, log, num, rings, id]) => { let a = 90, b = 180, e = -90, f = -180; rings.forEach(r => r.forEach(([x, y]) => { if (y < a) a = y; if (y > e) e = y; if (x < b) b = x; if (x > f) f = x; })); return { k: cls[c], log, num, rings, id, bb: [a, b, e, f], p: null }; });
     const fazer = it => { const st = CASA_CL[it.k] || CASA_CL.indeterminado, end = [it.log, it.num].filter(Boolean).join(", ");
       return L.polygon(it.rings.map(r => r.map(([x, y]) => [y, x])), Object.assign({ renderer: rend }, casaEstilo()))
-        .bindPopup(`<b>${end ? esc(end) : "Endereço não informado na base"}</b><br>Telhado (IA): ${esc(st[0])}<br><span style="font-size:11px;color:#666">Edificação mapeada pela CGDG/SEDEC. Classificação preliminar, sem validação em campo.</span>`, { maxWidth: 230, className: "casa-pop" }); };
+        .bindPopup(`<b>${end ? esc(end) : "Endereço não informado na base"}</b><br>Telhado (IA): ${esc(st[0])}${it.id ? `<br>Código CGDG: <b style="user-select:all">${esc(it.id)}</b>` : ""}<br><span style="font-size:11px;color:#666">Edificação mapeada pela CGDG/SEDEC. Classificação preliminar, sem validação em campo.</span>`, { maxWidth: 230, className: "casa-pop" }); };
     const atualizar = () => { if (!casas._map) return;
       const z = map.getZoom(), B = map.getBounds().pad(0.4), s = B.getSouth(), w = B.getWest(), n = B.getNorth(), e = B.getEast();
       itens.forEach(it => { const ver = z >= 16 && it.bb[2] >= s && it.bb[0] <= n && it.bb[3] >= w && it.bb[1] <= e;
@@ -202,6 +202,12 @@ casas.on("add", pedirCasas);
 map.on("baselayerchange", e => { CASA_TRACO = e.layer === ruas ? "#475569" : "#ffffff"; casas.eachLayer(l => l.setStyle(casaEstilo())); });
 L.control.layers({ "Drone (após o tornado)": drone, "Satélite (antes)": sat, "Mapa": ruas }, { "Casas (CGDG)": casas }, { collapsed: innerWidth < 700, position: "topright" }).addTo(map);
 casas.addTo(map);
+/* link de conferência: mapa.html#c=lat,lng abre o mapa já aproximado nesse ponto (o ponto fica só no endereço do navegador) */
+(() => { const m = /^#c=(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$/.exec(location.hash || ""); if (!m) return;
+  const c = [Number(m[1]), Number(m[2])]; if (!(Math.abs(c[0]) <= 90 && Math.abs(c[1]) <= 180)) return;
+  map.setView(c, 20);
+  L.circleMarker(c, { radius: 7, color: "#ffffff", weight: 2, fillColor: "#dc2626", fillOpacity: 1, interactive: false }).addTo(map);
+  setTimeout(() => document.getElementById("map").scrollIntoView({ block: "center" }), 300); })();
 
 const raio = () => { const z = map.getZoom(); return z <= 14 ? 8 : z === 15 ? 7 : z === 16 ? 6 : 5; };
 map.on("zoomend", () => { if (layer) layer.eachLayer(l => l.setRadius && l.setRadius(raio())); });
