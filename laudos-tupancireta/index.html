@@ -1453,7 +1453,9 @@ async function buildDocx(fmt){
   for(const b of blocks()){
     if(b.t==="title"){
       kids.push(new Paragraph({alignment:AlignmentType.CENTER,spacing:{before:120,after:0},children:[new TextRun({text:TITLE1,bold:true,size:26,color:TEAL})]}));
-      kids.push(new Paragraph({alignment:AlignmentType.CENTER,spacing:{after:200},children:[new TextRun({text:TITLE2,size:22,color:GREY})]}));
+      { const ed=edifAtual();
+        kids.push(new Paragraph({alignment:AlignmentType.CENTER,spacing:{after:ed?80:200},children:[new TextRun({text:TITLE2,size:22,color:GREY})]}));
+        if(ed) kids.push(new Paragraph({alignment:AlignmentType.CENTER,spacing:{after:200},children:[new TextRun({text:"Código da edificação (CGDG/SEDEC): "+ed,bold:true,size:22})]})); }
     } else if(b.t==="h"){
       kids.push(new Paragraph({keepNext:true,spacing:{before:260,after:120},border:{bottom:{style:BorderStyle.SINGLE,size:8,color:ORANGE,space:2}},children:[new TextRun({text:b.text,bold:true,color:TEAL,size:23})]}));
     } else if(b.t==="link"){
@@ -1552,7 +1554,9 @@ async function buildPdf(fmt){
     if(b.t==="title"){
       font("bold",13); color(TEAL);
       doc.splitTextToSize(TITLE1,W-10).forEach(l=>{ doc.text(l,PW/2,y+4.5,{align:"center"}); y+=6; });
-      font("normal",10.5); color(GREY); doc.text(TITLE2,PW/2,y+3.6,{align:"center"}); y+=9;
+      font("normal",10.5); color(GREY); doc.text(TITLE2,PW/2,y+3.6,{align:"center"});
+      { const ed=edifAtual(); if(ed){ y+=6; font("bold",10.5); color(INK); doc.text("Código da edificação (CGDG/SEDEC): "+ed,PW/2,y+3.6,{align:"center"}); } }
+      y+=9;
     } else if(b.t==="h"){
       ensure(18); y+=3.2; font("bold",11.5); color(TEAL); doc.text(b.text,ML,y+4); y+=6;
       doc.setDrawColor(...ORANGE); doc.setLineWidth(0.45); doc.line(ML,y,PW-MR,y); y+=3.2;
