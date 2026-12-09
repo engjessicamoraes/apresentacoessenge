@@ -531,7 +531,7 @@ const DANOS = [
   ["eletrica","Danos em instalações elétricas"],["hidro","Danos hidrossanitários"],["muro","Queda de muro"],["esquadrias","Danos em esquadrias"],
   ["fundacao","Comprometimento de fundação"],["destruicao","Destruição da unidade habitacional"],["outros","Outros"]
 ];
-const HAB = [["habitavel","Habitável"],["restricoes","Habitável com restrições"],["temporaria","Temporariamente interditada"],["total","Totalmente interditada"],["condenada","Estrutura condenada"]];
+const HAB = [["habitavel","Habitável"],["restricoes","Habitável com restrições"],["temporaria","Temporariamente interditada"],["total","Interditada definitivamente"],["condenada","Estrutura condenada"]];
 const IMP = [["desalojados","Desalojados"],["desabrigados","Desabrigados"],["remocao","Necessidade de remoção preventiva"],["bens","Perda de bens móveis"],["risco","Risco à integridade física"],["sanitarias","Comprometimento das condições sanitárias"],["outros","Outros"]];
 const MED = [["intParcial","Interdição parcial"],["intTotal","Interdição total"],["remocao","Remoção preventiva"],["isolamento","Isolamento da área"],["cobertura","Cobertura emergencial"],["abrigamento","Abrigamento"],["escoramento","Escoramento"],["outros","Outros"]];
 const STRUCT = ["trincas","recalque","fundacao","colapsoParcial","colapsoTotal","destruicao"];
@@ -718,7 +718,7 @@ function genConclusao(){
   else if(sel.length) p1=`A unidade habitacional apresenta danos não estruturais decorrentes do ${evRef()}, caracterizados por ${joinList(sel.map(lab))}.`+nexo;
   if(p1) P.push(p1);
 
-  const habTxt={habitavel:"habitável",restricoes:"habitável com restrições",temporaria:"temporariamente interditada",total:"totalmente interditada",condenada:"estrutura condenada"}[S.hab];
+  const habTxt={habitavel:"habitável",restricoes:"habitável com restrições",temporaria:"temporariamente interditada",total:"interditada definitivamente",condenada:"estrutura condenada"}[S.hab];
   const r=[];
   if(has("eletrica")) r.push("choque elétrico e incêndio");
   if(has("muro")||has("colapsoParcial")) r.push("queda de remanescentes de alvenaria");

@@ -148,13 +148,13 @@ const CAT = [
   ["Habitável","#1d6b45"],
   ["Habitável com restrições","#d9a400"],
   ["Temporariamente interditada","#EE6A15"],
-  ["Totalmente interditada","#b3261e"],
+  ["Interditada definitivamente","#b3261e"],
   ["Estrutura condenada","#4a0d0a"],
   ["Sem avaliação","#8a9896"]
 ];
 const COR = Object.fromEntries(CAT);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-const cat = h => COR[h] ? h : "Sem avaliação";
+const cat = h => { if (h === "Totalmente interditada") h = "Interditada definitivamente"; return COR[h] ? h : "Sem avaliação"; };
 const OFF = new Set();
 let PTS = [], layer = null, fitted = false;
 
